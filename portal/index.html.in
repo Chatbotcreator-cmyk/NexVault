@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<!--
+  NexVault - visitor welcome page.
+
+  Rendered from this template by scripts/09-portal.sh, which substitutes the
+  @PLACEHOLDER@ tokens with the real values measured on the Pi.
+
+  Everything is inline (CSS, SVG, no fonts, no CDN) on purpose: the page must
+  render instantly with zero internet access. The Pi may be cut off from the
+  public internet during the demo and this page must still work.
+
+  Design: an editorial poster in the NexVault palette - warm paper, near-black
+  ink and one crimson accent. Big type, hard rules, numbered sections. The
+  account panel is the only dark block on the page; it is the action.
+
+  Naming: the numeric address is the primary link and every app button uses
+  it. iOS/iPadOS deliberately does not resolve .local when browsing, and
+  Android's Private DNS / "no internet" handling can also bypass it.
+-->
+<html lang="en" class="nojs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f1ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="NexVault">
+<link rel="manifest" href="qr/manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' fill='%23101012'/%3E%3Ctext x='64' y='88' text-anchor='middle' font-family='Helvetica,Arial,sans-serif' font-size='66' font-weight='900' fill='%23f4f1ea'%3EN%3C/text%3E%3Crect x='84' y='26' width='14' height='14' fill='%23c51a4a'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="qr/apple-touch-icon.png">
+<meta name="robots" content="noindex, nofollow">
+<title>NexVault — Your cloud. Your control.</title>
+<link rel="preconnect" href="http://@WIFI_IP@:@NEXTCLOUD_PORT@">
+<link rel="preconnect" href="http://@WIFI_IP@:@JELLYFIN_PORT@">
+<link rel="preconnect" href="http://@WIFI_IP@:@KUMA_PORT@">
+<link rel="preload" href="assets/bigshoulders-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/barlow-600.woff2" as="font" type="font/woff2" crossorigin>
+<noscript><style>#acct-start{display:none}</style></noscript>
+<script>document.documentElement.className="js"</script>
+<style>
+  /* Poster typefaces (SIL OFL), served from this Pi - no internet needed. */
+  @font-face{font-family:"Big Shoulders";src:url(assets/bigshoulders-900.woff2) format("woff2");font-weight:100 900;font-display:swap}
+  @font-face{font-family:"Barlow";src:url(assets/barlow-400.woff2) format("woff2");font-weight:400;font-display:swap}
+  @font-face{font-family:"Barlow";src:url(assets/barlow-600.woff2) format("woff2");font-weight:500 600;font-display:swap}
+  @font-face{font-family:"Barlow";src:url(assets/barlow-700.woff2) format("woff2");font-weight:700 900;font-display:swap}
+  @font-face{font-family:"Plex Mono";src:url(assets/plexmono-500.woff2) format("woff2");font-weight:400 500;font-display:swap}
+  @font-face{font-family:"Plex Mono";src:url(assets/plexmono-700.woff2) format("woff2");font-weight:600 900;font-display:swap}
+  *,*::before,*::after{box-sizing:border-box}
+  a,button{touch-action:manipulation}
+  :root{
+    --paper:#f4f1ea;
+    --paper-deep:#ebe4d7;
+    --card:#fbf8f1;
+    --ink:#101012;
+    --muted:#6a645b;
+    --line:rgba(16,16,18,.17);
+    --crimson:#c51a4a;
+    --crimson-deep:#a5123b;
+    --crimson-light:#ff6b8f;
+    --good:#2f6b4f;
+    --display:"Big Shoulders","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+    --sans:"Barlow","Helvetica Neue",Helvetica,Arial,"Segoe UI",Roboto,system-ui,sans-serif;
+    --mono:"Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --page:1180px;
+  }
+  html{scroll-behavior:smooth}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh;
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.5;
+    -webkit-text-size-adjust:100%;
+    -webkit-tap-highlight-color:transparent;
+    overflow-x:hidden;
+    background:
+      radial-gradient(120% 75% at 12% -8%, #fdfbf5 0%, transparent 55%),
+      radial-gradient(85% 60% at 100% 100%, #e8dfd1 0%, transparent 58%),
+      var(--paper);
+  }
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.38;
+    background-image:radial-gradient(rgba(16,16,18,.055) .6px, transparent .7px);
+    background-size:4px 4px;
+  }
+  ::selection{background:var(--crimson);color:#fff}
+  a{color:inherit}
+  a:focus-visible,button:focus-visible,summary:focus-visible{
+    outline:3px solid var(--crimson);outline-offset:3px
+  }
+
+  /* ============================== top bar ============================== */
+  .topbar{position:relative;z-index:2;background:var(--ink);color:var(--paper)}
+  .topbar-inner{
+    max-width:var(--page);margin:0 auto;padding:8px 24px;
+    display:flex;align-items:center;justify-content:space-between;gap:18px;
+    font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;
+    white-space:nowrap;overflow:hidden
+  }
+  .topbar-inner span:last-child{color:#c9c2b7}
+
+  /* ============================== page ============================== */
+  .page{position:relative;z-index:1;max-width:var(--page);margin:0 auto;padding:0 24px}
+
+  /* ============================== masthead ============================== */
+  .masthead{padding:22px 0 0;border-bottom:2px solid var(--ink)}
+  .mast-top{
+    display:flex;align-items:center;justify-content:space-between;gap:18px;
+    font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:700
+  }
+  .brand-mark{display:inline-flex;align-items:center;gap:11px}
+  .brand-mark b{
+    display:grid;place-items:center;width:36px;height:36px;background:var(--ink);
+    color:var(--paper);font-size:14px;letter-spacing:-.06em;font-weight:900
+  }
+  .brand-mark span{letter-spacing:.18em}
+  .mast-note{color:var(--muted);text-align:right;line-height:1.45}
+  h1,h2,h3,.tagline,.band{font-family:var(--display)}
+  .mast-grid{
+    display:grid;grid-template-columns:1fr auto;align-items:end;gap:20px;
+    margin:18px 0 22px
+  }
+  h1{
+    margin:0;font-size:clamp(78px,19.5vw,248px);line-height:.8;
+    letter-spacing:-.012em;font-weight:900;text-transform:uppercase;
+    white-space:nowrap
+  }
+  h1 span{color:var(--crimson)}
+  .tagline{
+    margin:0 0 4px;font-size:clamp(26px,4.4vw,58px);line-height:.86;
+    letter-spacing:0;font-weight:900;text-transform:uppercase;text-align:right
+  }
+  .tagline span{color:var(--crimson)}
+  .mast-rule{height:6px;background:var(--ink)}
+  .mast-rule i{display:block;width:28%;height:100%;background:var(--crimson)}
+
+  /* ============================== hero ============================== */
+  .hero{
+    display:grid;grid-template-columns:1.22fr .88fr;gap:38px;
+    align-items:start;padding:30px 0 40px;border-bottom:2px solid var(--ink)
+  }
+  .pi-figure{position:relative;margin:0 0 22px;aspect-ratio:1.7/1;max-width:640px}
+  .pi-figure::before{
+    content:"";position:absolute;right:4%;top:2%;width:62%;aspect-ratio:1;
+    border-radius:50%;background:var(--crimson)
+  }
+  .pi-figure img{
+    position:relative;display:block;width:100%;height:auto;
+    filter:drop-shadow(0 18px 22px rgba(16,16,18,.28))
+  }
+  .hero-side .enter{margin-top:34px}
+  .enter{margin-top:28px;border-top:2px solid var(--ink);padding-top:14px}
+  .enter .label{
+    display:block;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+    font-weight:800;color:var(--muted);margin-bottom:7px
+  }
+  .enter a{
+    display:inline-block;font-family:var(--mono);font-size:clamp(18px,3.1vw,30px);
+    font-weight:700;letter-spacing:-.03em;text-decoration:none;line-height:1.2;
+    border-bottom:3px solid var(--crimson);overflow-wrap:anywhere
+  }
+  .enter a:hover{color:var(--crimson)}
+  .enter .tiny{margin:9px 0 0}
+  .tiny{font-size:11.5px;line-height:1.45;color:var(--muted)}
+
+  /* ============================== access panel ============================== */
+  .access{
+    position:relative;background:var(--ink);color:var(--paper);
+    padding:26px 26px 24px;border:2px solid var(--ink);
+    box-shadow:11px 11px 0 var(--crimson)
+  }
+  .access .num{
+    display:inline-block;font-family:var(--mono);font-size:10px;font-weight:700;
+    letter-spacing:.06em;color:#fff;background:var(--crimson);
+    padding:2px 6px;margin-right:7px
+  }
+  .access .label{
+    font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:800;
+    color:#bdb5aa
+  }
+  .access h2{
+    margin:10px 0 9px;font-size:clamp(34px,4vw,50px);line-height:.9;
+    letter-spacing:0;font-weight:900;text-transform:uppercase
+  }
+  .access > p{margin:0 0 16px;color:#c9c2b7;font-size:14px;line-height:1.45}
+  .btn{
+    display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;
+    background:var(--paper);color:var(--ink);border:2px solid var(--paper);
+    padding:15px 16px;font:800 14.5px/1 var(--sans);text-transform:uppercase;
+    letter-spacing:.07em;cursor:pointer;text-align:left;
+    transition:background .16s ease,color .16s ease,border-color .16s ease
+  }
+  .btn:hover{background:var(--crimson);border-color:var(--crimson);color:#fff}
+  .btn:disabled{opacity:.65;cursor:wait}
+  .creds{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0 14px}
+  .creds div{border-top:1px solid rgba(244,241,234,.28);padding-top:9px;min-width:0}
+  .creds span{
+    display:block;font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;
+    color:#bdb5aa;font-weight:800
+  }
+  .creds code{
+    display:block;margin-top:4px;font-family:var(--mono);
+    font-size:clamp(21px,3.6vw,29px);line-height:1.1;font-weight:700;
+    color:var(--paper);overflow-wrap:anywhere
+  }
+  .open{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    margin-top:4px;background:var(--crimson);color:#fff;text-decoration:none;
+    border:2px solid var(--crimson);padding:13px 15px;
+    font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;
+    transition:background .16s ease,border-color .16s ease
+  }
+  .open:hover{background:transparent;border-color:var(--crimson-light);color:var(--crimson-light)}
+  .access .tiny{color:#a9a197}
+  .error{
+    margin:12px 0 0!important;padding:9px 11px;border:1px solid rgba(255,107,143,.6);
+    color:#ffd7df!important;background:rgba(197,26,74,.18);font-size:12.5px!important
+  }
+  .noscript-note{
+    margin:14px 0 0!important;padding:10px 12px;border:1px dashed rgba(244,241,234,.4);
+    color:#e9e2d7!important;font-size:12.5px!important
+  }
+
+  /* ============================== network strip ============================== */
+  .network{
+    display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;
+    padding:30px 0;border-bottom:2px solid var(--ink)
+  }
+  .sec-no{
+    display:inline-block;font-family:var(--mono);font-size:12px;font-weight:700;
+    letter-spacing:.04em;color:#fff;background:var(--crimson);line-height:1;
+    padding:5px 6px;margin-right:10px;vertical-align:.32em
+  }
+  .network h2,.qr-copy h2{
+    margin:0 0 10px;font-size:clamp(34px,4.2vw,50px);line-height:.92;
+    letter-spacing:0;font-weight:900;text-transform:uppercase
+  }
+  .network p,.qr-copy p{margin:0;max-width:62ch;font-size:14px;color:#3a3631;line-height:1.5}
+  .network .wifi-line{
+    margin-top:13px!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+    font-size:13px;color:var(--muted)
+  }
+  .network .wifi-line b{color:var(--ink)}
+  .network code{
+    font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink);
+    background:var(--card);border:1px solid var(--line);padding:3px 8px
+  }
+  .qr-img{
+    display:block;background:#fff;padding:9px;border:2px solid var(--ink);
+    width:min(176px,44vw);height:auto
+  }
+
+  /* ============================== apps ============================== */
+  .apps-section{padding:34px 0 36px;border-bottom:2px solid var(--ink)}
+  .section-head{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+    margin-bottom:19px
+  }
+  .section-head h2{
+    margin:0;font-size:clamp(40px,5.4vw,66px);line-height:.9;
+    letter-spacing:0;font-weight:900;text-transform:uppercase
+  }
+  .section-head p{margin:0;max-width:46ch;font-size:13.5px;color:var(--muted);line-height:1.45}
+  .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .app{
+    display:flex;flex-direction:column;gap:13px;min-height:224px;padding:20px;
+    border:2px solid var(--ink);background:var(--card);text-decoration:none;
+    transition:transform .18s ease,box-shadow .18s ease,background .18s ease,color .18s ease
+  }
+  .app:hover,.app:focus-visible{
+    background:var(--ink);color:var(--paper);transform:translate(-3px,-3px);
+    box-shadow:7px 7px 0 var(--crimson)
+  }
+  .app-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .ico{
+    display:grid;place-items:center;width:43px;height:43px;border:2px solid currentColor;
+    border-radius:50%;flex:0 0 auto
+  }
+  .ico svg{width:21px;height:21px}
+  .app .go{font-size:24px;line-height:1;font-weight:700}
+  .app h3{
+    margin:0;font-size:32px;line-height:.92;letter-spacing:0;
+    font-weight:900;text-transform:uppercase
+  }
+  .app .tag{
+    display:inline-block;margin-top:5px;font-size:9.5px;letter-spacing:.13em;
+    text-transform:uppercase;font-weight:800;color:var(--crimson)
+  }
+  .app:hover .tag,.app:focus-visible .tag{color:var(--crimson-light)}
+  .app .desc{margin:0;font-size:13px;line-height:1.4;color:var(--muted)}
+  .app:hover .desc,.app:focus-visible .desc{color:#c9c2b7}
+  .app .url{
+    margin-top:auto;font-family:var(--mono);font-size:10px;line-height:1.4;
+    color:var(--muted);overflow-wrap:anywhere
+  }
+  .app:hover .url,.app:focus-visible .url{color:#a9a197}
+  .status{
+    display:inline-flex;align-items:center;gap:5px;font-size:9px;letter-spacing:.12em;
+    text-transform:uppercase;font-weight:800;color:var(--muted)
+  }
+  .status i{width:7px;height:7px;border-radius:50%;background:var(--good);flex:0 0 auto}
+  .status.down{color:var(--crimson)}
+  .status.down i{background:var(--crimson)}
+  .app:hover .status{color:#c9c2b7}
+  .app:hover .status.down{color:var(--crimson-light)}
+
+  /* ============================== footer ============================== */
+  .band{
+    position:relative;z-index:1;max-width:var(--page);margin:34px auto 0;padding:0 24px
+  }
+  .band p{
+    margin:0;background:var(--crimson);color:#fff;padding:9px 16px 7px;
+    font-size:clamp(20px,2.6vw,30px);line-height:1;font-weight:900;
+    letter-spacing:.03em;text-transform:uppercase
+  }
+  .footer{position:relative;z-index:1;margin-top:28px;background:var(--ink);color:var(--paper)}
+  .footer-inner{
+    max-width:var(--page);margin:0 auto;padding:30px 24px 22px;
+    display:grid;gap:16px
+  }
+  .storage{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    margin-top:2px;padding-top:15px;border-top:1px solid rgba(244,241,234,.17);
+    font-size:11px;line-height:1.4;color:#c9c2b7
+  }
+  .storage b{color:var(--paper);font-weight:700}
+  .live-dot{
+    width:7px;height:7px;border-radius:50%;background:var(--crimson-light);flex:0 0 auto;
+    box-shadow:0 0 0 3px rgba(255,107,143,.14)
+  }
+  .bar{
+    flex:1;min-width:100px;max-width:330px;height:4px;background:rgba(244,241,234,.17);
+    overflow:hidden
+  }
+  .bar i{display:block;height:100%;width:@STORAGE_PCT@%;background:var(--crimson-light)}
+  .js .bar i{width:0}
+
+  /* ============================== responsive ============================== */
+  @media(max-width:920px){
+    .hero{grid-template-columns:1fr;gap:30px}
+    .access{box-shadow:7px 7px 0 var(--crimson)}
+    .apps{grid-template-columns:1fr}
+    .app{min-height:0}
+    .network{grid-template-columns:1fr}
+    .mast-note{max-width:46vw}
+  }
+  @media(max-width:560px){
+    .topbar-inner{padding-top:7px;padding-bottom:7px;font-size:9px;gap:10px}
+    .topbar-inner span:nth-child(2){display:none}
+    .masthead{padding-top:18px}
+    .mast-top{font-size:10px}
+    .mast-note{font-size:9.5px}
+    .mast-grid{grid-template-columns:1fr;gap:10px}
+    h1{font-size:clamp(64px,23.5vw,140px)}
+    .tagline{text-align:left;font-size:clamp(30px,10vw,44px)}
+    .tagline br{display:none}
+    .tagline span{display:block}
+    .band{padding:0 16px}
+    .hero{padding:22px 0 32px}
+    .access{padding:20px}
+    .creds{grid-template-columns:1fr 1fr}
+    .network{padding:26px 0}
+    .section-head{display:block}
+    .section-head p{margin-top:9px}
+    .storage{font-size:10.5px}
+  }
+  /* ============================== launcher layout ============================== */
+  @media(min-width:921px){.hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}}
+  .hero-side{display:grid;gap:8px}
+  .pi-figure{margin:0 auto 8px;width:100%}
+  .hero-side .enter{margin-top:0}
+  .apps-section .section-head{margin-bottom:16px}
+  .app{min-height:200px}
+  .qr-pair{display:flex;gap:18px}
+  .qr-pair figure{margin:0;text-align:center}
+  .qr-pair figcaption{margin-top:6px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+  .qr-pair .qr-img{width:min(150px,38vw)}
+  .network .wifi-line{font-size:15px}
+  .network code{font-size:15px}
+  .btn,.open{min-height:52px}
+  .footer-inner{padding:18px 24px calc(18px + env(safe-area-inset-bottom))}
+  .storage{margin:0;padding:0;border:0;font-size:11px}
+  .topbar-inner{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}
+  .page{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}
+  @media(min-width:561px) and (max-width:920px){
+    .hero{grid-template-columns:1fr}
+    .hero-side{grid-template-columns:1fr 1fr;align-items:center}
+    .apps{grid-template-columns:repeat(3,1fr);gap:10px}
+    .app{padding:16px}
+    .app .desc,.app .url{display:none}
+  }
+  @media(max-width:560px){
+    .pi-figure{display:none}
+    .hero-side .enter{margin-top:6px}
+    .qr-pair{justify-content:center}
+    .app{min-height:0;gap:9px;padding:16px}
+    .app .desc{font-size:13px}
+    .app .url{display:none}
+    .footer-inner{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+    .page{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  }
+
+  /* ============================== motion & feedback ============================== */
+  @keyframes nx-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  @keyframes nx-wipe{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes nx-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  @keyframes nx-pulse{0%{box-shadow:0 0 0 0 rgba(47,107,79,.55)}70%{box-shadow:0 0 0 7px rgba(47,107,79,0)}100%{box-shadow:0 0 0 0 rgba(47,107,79,0)}}
+  @keyframes nx-spin{to{transform:rotate(360deg)}}
+  @keyframes nx-pop{0%{transform:scale(.96);opacity:0}100%{transform:none;opacity:1}}
+  .masthead h1,.tagline,.hero>*,.apps-section,.network,.band,.footer{animation:nx-rise .6s cubic-bezier(.2,.7,.2,1) both}
+  .tagline{animation-delay:.08s}.hero>*:first-child{animation-delay:.14s}.hero>*:nth-child(2){animation-delay:.22s}
+  .apps-section{animation-delay:.3s}.network{animation-delay:.38s}.band{animation-delay:.44s}.footer{animation-delay:.48s}
+  .app:nth-child(1){animation:nx-rise .55s .34s cubic-bezier(.2,.7,.2,1) both}
+  .app:nth-child(2){animation:nx-rise .55s .42s cubic-bezier(.2,.7,.2,1) both}
+  .app:nth-child(3){animation:nx-rise .55s .5s cubic-bezier(.2,.7,.2,1) both}
+  .mast-rule i{transform-origin:left;animation:nx-wipe .9s .2s cubic-bezier(.2,.7,.2,1) both}
+  .pi-figure img{animation:nx-float 6s ease-in-out 1s infinite}
+  .status i{animation:nx-pulse 2.4s ease-out infinite}
+  .status.down i{animation:none}
+  .bar i{transition:width 1.1s cubic-bezier(.2,.7,.2,1)}
+  /* press feedback */
+  .btn,.open,.app,.copy{transition:transform .12s ease,background .16s ease,color .16s ease,box-shadow .18s ease}
+  .btn:active,.open:active,.copy:active{transform:scale(.97)}
+  .app:active{transform:translate(-1px,-1px) scale(.985)}
+  /* credentials: tap to copy */
+  .creds div{position:relative}
+  .copy{all:unset;cursor:pointer;display:block;width:100%;border-radius:4px;-webkit-tap-highlight-color:transparent}
+  .copy:focus-visible{outline:3px solid var(--crimson-light);outline-offset:3px}
+  .copy small{display:inline-block;margin-top:5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#8f877c}
+  .copy:hover small{color:var(--crimson-light)}
+  #acct-card:not([hidden]){animation:nx-pop .38s cubic-bezier(.2,.7,.2,1) both}
+  .flip{display:inline-block;min-width:.62em;text-align:center}
+  /* busy states */
+  .busy{pointer-events:none}
+  .busy .go,.busy>span[aria-hidden]{visibility:hidden}
+  .spinner{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nx-spin .7s linear infinite;vertical-align:-2px}
+  .app.busy{opacity:.75}
+  .app .opening{display:none;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--crimson)}
+  .app.busy .opening{display:inline-flex;gap:7px;align-items:center}
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));z-index:50;transform:translate(-50%,20px);opacity:0;
+    background:var(--ink);color:var(--paper);padding:10px 16px;font-size:13px;font-weight:700;letter-spacing:.04em;
+    box-shadow:5px 5px 0 var(--crimson);transition:opacity .2s ease,transform .25s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media(prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *{animation:none!important;transition:none!important}
+  }
+
+  /* ============================== print ============================== */
+  @media print{
+    body{background:#fff;color:#000}
+    body::before,.topbar{display:none}
+    .page{max-width:none;padding:0}
+    .access,.footer{background:#fff;color:#000;box-shadow:none;border-color:#000}
+    .access *,.footer *{color:#000!important}
+    .access .btn,.access .open{border:1px solid #000}
+    .app,.network{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <span>NexVault / Annual Day 2026</span>
+    <span>Private cloud · self-hosted · no internet</span>
+    <span>Raspberry Pi 5</span>
+  </div>
+</div>
+
+<main class="page">
+  <header class="masthead">
+    <div class="mast-top">
+      <div class="brand-mark"><b>NX</b><span>NexVault</span></div>
+      <div class="mast-note">Annual Day 2026<br>Raspberry Pi 5</div>
+    </div>
+    <div class="mast-grid">
+      <h1 aria-label="NexVault">Nex<span>V</span>ault</h1>
+      <p class="tagline">Your<br>
+        cloud.<br>
+        <span>Your<br>
+        control.</span></p>
+    </div>
+    <div class="mast-rule"><i></i></div>
+  </header>
+
+  <section class="hero">
+    <aside class="access" id="account" aria-labelledby="access-title">
+      <div><span class="num">01</span><span class="label">Your access</span></div>
+      <h2 id="access-title">Get your private account.</h2>
+      <p>Every visitor gets a different ID and 4-digit PIN. Your folder is yours alone.</p>
+
+      <div id="acct-start">
+        <button type="button" id="acct-btn" class="btn">Get my account <span aria-hidden="true">→</span></button>
+        <p class="tiny">Prepared when this page opens &mdash; the button just reveals it.</p>
+      </div>
+
+      <div id="acct-card" hidden aria-live="polite">
+        <div class="creds">
+          <div><button type="button" class="copy" data-copy="acct-user" aria-label="Copy your ID"><span>Your ID</span><code id="acct-user">&mdash;</code><small>Tap to copy</small></button></div>
+          <div><button type="button" class="copy" data-copy="acct-pin" aria-label="Copy your PIN"><span>Your 4-digit PIN</span><code id="acct-pin">&mdash;</code><small>Tap to copy</small></button></div>
+        </div>
+        <a id="acct-open" class="open" href="http://@WIFI_IP@:@NEXTCLOUD_PORT@/apps/files/">Open my files <span aria-hidden="true">→</span></a>
+        <p class="tiny">Remembered on this device. &ldquo;Open my files&rdquo; signs you in for you.</p>
+      </div>
+
+      <p class="error" id="acct-error" hidden role="alert"></p>
+      <noscript><p class="noscript-note">JavaScript is off &mdash; ask the desk for a private account.</p></noscript>
+    </aside>
+    <div class="hero-side">
+      <figure class="pi-figure" aria-hidden="true">
+        <img src="assets/pi5-640.webp" srcset="assets/pi5-640.webp 640w, assets/pi5.webp 1100w"
+             sizes="(max-width:920px) 92vw, 560px" width="640" height="377" alt="" decoding="async" loading="lazy">
+      </figure>
+      <div class="enter">
+        <span class="label">This cloud is visible at</span>
+        <a href="http://@WIFI_IP@/">http://@WIFI_IP@/</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="apps-section">
+    <div class="section-head">
+      <h2><span class="sec-no">02</span> Try it out</h2>
+    </div>
+    <div class="apps">
+      <a class="app" href="http://@NC_LOGIN_IP@:@NEXTCLOUD_PORT@/login">
+        <span class="app-top">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 19a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 17.7 9.2 4.4 4.4 0 0 1 17.5 19Z"/></svg>
+          </span>
+          <span class="go" aria-hidden="true">↗</span>
+        </span>
+        <span>
+          <h3>Nextcloud</h3>
+          <span class="tag">Files &amp; photos</span>
+        </span>
+        <p class="desc">Upload a photo, keep a folder, open it on the projector. This tile asks for your ID and PIN.</p>
+        <span class="url">http://@NC_LOGIN_IP@:@NEXTCLOUD_PORT@/login</span>
+        <span class="opening"><span class="spinner" aria-hidden="true"></span>Opening</span>
+        <span class="status @NC_CLS@"><i aria-hidden="true"></i>@NC_LBL@</span>
+      </a>
+
+      <a class="app" href="http://@WIFI_IP@:@JELLYFIN_PORT@/nexvault/signin">
+        <span class="app-top">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m10 9.5 5 2.5-5 2.5Z" fill="currentColor" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="go" aria-hidden="true">↗</span>
+        </span>
+        <span>
+          <h3>Jellyfin</h3>
+          <span class="tag">Films &amp; music</span>
+        </span>
+        <p class="desc">A local media shelf: classic films, short films and a music library. Signs you in automatically.</p>
+        <span class="url">http://@WIFI_IP@:@JELLYFIN_PORT@/</span>
+        <span class="opening"><span class="spinner" aria-hidden="true"></span>Opening</span>
+        <span class="status @JF_CLS@"><i aria-hidden="true"></i>@JF_LBL@</span>
+      </a>
+
+      <a class="app" href="http://@WIFI_IP@:@KUMA_PORT@/status/@KUMA_SLUG@">
+        <span class="app-top">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 5 14L17 12h4"/></svg>
+          </span>
+          <span class="go" aria-hidden="true">↗</span>
+        </span>
+        <span>
+          <h3>Uptime Kuma</h3>
+          <span class="tag">Live status</span>
+        </span>
+        <p class="desc">The health of every service, on one quiet page. Useful when a volunteer asks &ldquo;is it up?&rdquo;</p>
+        <span class="url">http://@WIFI_IP@:@KUMA_PORT@/status/@KUMA_SLUG@</span>
+        <span class="opening"><span class="spinner" aria-hidden="true"></span>Opening</span>
+        <span class="status @KU_CLS@"><i aria-hidden="true"></i>@KU_LBL@</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="network">
+    <div>
+      <h2><span class="sec-no">03</span> Join &amp; share</h2>
+      <p class="wifi-line">
+        <span>Wi-Fi <b>@WIFI_SSID@</b></span>
+        <span>Password <code>@WIFI_PIN@</code></span>
+      </p>
+    </div>
+    <div class="qr-pair">
+      <figure><img class="qr-img" src="qr/wifi.png" alt="QR code to join @WIFI_SSID@" width="150" height="150" loading="lazy" decoding="async"><figcaption>Join Wi-Fi</figcaption></figure>
+      <figure><img class="qr-img" src="qr/portal.png" alt="QR code to open this page" width="150" height="150" loading="lazy" decoding="async"><figcaption>Open NexVault</figcaption></figure>
+    </div>
+  </section>
+</main>
+
+<div class="band"><p>A smarter, more private cloud solution</p></div>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="storage">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span>Live storage on the Pi: <b id="storage-live">@STORAGE_FREE@ free of @STORAGE_TOTAL@</b></span>
+      <span class="bar" aria-hidden="true"><i id="storage-bar"></i></span>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ---- motion helpers: split-flap reveal, copy-to-clipboard, busy states ---- */
+var NX_REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function flip(el, text) {
+  if (!el) return;
+  if (NX_REDUCED || el.getAttribute('data-done') === text) { el.textContent = text; return; }
+  el.setAttribute('data-done', text);
+  var chars = 'abcdefghijklmnopqrstuvwxyz0123456789', frames = 0;
+  var timer = setInterval(function () {
+    frames++;
+    var out = '';
+    for (var i = 0; i < text.length; i++) {
+      out += (frames > 3 + i * 1.6) ? text.charAt(i)
+           : (/[0-9]/.test(text.charAt(i)) ? String(Math.floor(Math.random() * 10))
+              : chars.charAt(Math.floor(Math.random() * 26)));
+    }
+    el.textContent = out;
+    if (frames > 4 + text.length * 1.6) { clearInterval(timer); el.textContent = text; }
+  }, 38);
+}
+function toast(msg) {
+  var t = document.getElementById('toast'); if (!t) return;
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 1600);
+}
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  /* Plain-HTTP fallback (the clipboard API needs HTTPS): works on iOS and Android. */
+  return new Promise(function (ok, bad) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-100px;opacity:0;font-size:16px';
+    document.body.appendChild(ta);
+    var range = document.createRange(); range.selectNodeContents(ta);
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    ta.setSelectionRange(0, text.length);
+    var done = false; try { done = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    done ? ok() : bad();
+  });
+}
+document.addEventListener('click', function (e) {
+  var c = e.target.closest && e.target.closest('.copy');
+  if (c) {
+    var el = document.getElementById(c.getAttribute('data-copy'));
+    var v = el ? (el.getAttribute('data-done') || el.textContent) : '';
+    if (!v || v.length < 2) return;
+    copyText(v).then(function () {
+      toast((c.getAttribute('data-copy') === 'acct-pin' ? 'PIN' : 'ID') + ' copied');
+      if (navigator.vibrate) navigator.vibrate(12);
+    }, function () { toast('Long-press to copy'); });
+    return;
+  }
+  var a = e.target.closest && e.target.closest('a.open, a.app');
+  if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+    if (a.classList.contains('open')) {
+      a.classList.add('busy');
+      a.innerHTML = '<span class="spinner" aria-hidden="true"></span>&nbsp; Signing you in&hellip;';
+    } else {
+      a.classList.add('busy');
+    }
+    /* If the user comes back with the Back button (bfcache), un-busy. */
+    setTimeout(function () { a.classList.remove('busy'); }, 12000);
+  }
+});
+window.addEventListener('pageshow', function (e) {
+  if (!e.persisted) return;
+  var list = document.querySelectorAll('.busy');
+  for (var i = 0; i < list.length; i++) list[i].classList.remove('busy');
+  var o = document.getElementById('acct-open');
+  if (o) o.innerHTML = 'Open my files <span aria-hidden="true">→</span>';
+});
+
+/* Per-visitor account card.  The browser talks only to this Pi's /api/ service;
+   the Nextcloud admin credentials stay server-side.  If JS is off the static
+   instructions above still work and the desk can hand out an account.
+
+   The account is provisioned in the background as soon as the page opens, so a
+   click reveals it instantly.  A returning device is matched by HttpOnly
+   cookie, then the DHCP MAC, then the lease IP, and sees the same ID/PIN. */
+(function () {
+  var start = document.getElementById('acct-start');
+  var card  = document.getElementById('acct-card');
+  var btn   = document.getElementById('acct-btn');
+  var err   = document.getElementById('acct-error');
+  if (!start || !card || !btn || !err) return;
+
+  /* Prefer the numeric address: iOS does not resolve .local names and Android
+     can bypass local DNS (Private DNS / mobile data). If the page was opened by
+     IP, keep that IP; otherwise fall back to the address rendered into the page. */
+  var host = /^\d{1,3}(\.\d{1,3}){3}$/.test(window.location.hostname)
+    ? window.location.hostname : '@WIFI_IP@';
+  var ssoUrl = '/api/sso?host=' + encodeURIComponent(host);
+
+  var account = null;
+  var accountPromise = null;
+  var localAccount = readLocal();
+
+  function show(a) {
+    flip(document.getElementById('acct-user'), a.user);
+    flip(document.getElementById('acct-pin'), a.pin);
+    /* Same-origin endpoint: it logs into Nextcloud server-side, returns the
+       session cookies for this host, then redirects to :8080. The Nextcloud
+       tile uses a different host, so it still asks for the PIN. */
+    document.getElementById('acct-open').href = ssoUrl;
+    start.hidden = true;
+    card.hidden = false;
+    err.hidden = true;
+    try {
+      localStorage.setItem('annualday-account', JSON.stringify({
+        user: a.user, pin: a.pin, display: a.display || ''
+      }));
+    } catch (e) {}
+  }
+
+  function fail(message) {
+    err.textContent = message;
+    err.hidden = false;
+    btn.disabled = false;
+    btn.textContent = 'Try again';
+  }
+
+  function readLocal() {
+    try { return JSON.parse(localStorage.getItem('annualday-account') || 'null'); }
+    catch (e) { return null; }
+  }
+
+  /* One request, with a timeout so a slow Nextcloud can never leave the visitor
+     staring at "Preparing your account..." forever. */
+  function requestAccount() {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('timeout')); }, 25000);
+      fetch('/api/account', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      })
+        .then(function (r) {
+          return r.text().then(function (t) {
+            var body = null;
+            try { body = JSON.parse(t); } catch (e) {}
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        })
+        .then(function (x) {
+          clearTimeout(timer);
+          if (x.ok && x.body && x.body.user) { resolve(x.body); return; }
+          var msg = (x.body && x.body.error) ||
+            ('Could not prepare an account (HTTP ' + x.status + '). Please ask the desk.');
+          reject(new Error(msg));
+        })
+        .catch(function (e) { clearTimeout(timer); reject(e); });
+    });
+  }
+
+  function beginAuto() {
+    accountPromise = requestAccount().then(function (a) {
+      account = a;
+      /* A returning visitor already has an account: show it immediately. A new
+         visitor's card stays closed until they tap the button. */
+      if (a.existing) show(a);
+      return a;
+    }).catch(function () {
+      accountPromise = null;
+      if (localAccount && localAccount.user && localAccount.pin) account = localAccount;
+      return null;
+    });
+    return accountPromise;
+  }
+
+  /* Provision now, not on click. The button is only the reveal. */
+  beginAuto();
+
+  btn.addEventListener('click', function () {
+    err.hidden = true;
+    if (account && account.user) { show(account); return; }
+    btn.disabled = true;
+    btn.textContent = 'Preparing your account…';
+    var pending = accountPromise || beginAuto();
+    pending.then(function (a) {
+      if (a && a.user) { show(a); return; }
+      requestAccount().then(function (a2) {
+        account = a2;
+        if (a2 && a2.user) { show(a2); return; }
+        fail('Could not prepare an account. Please ask the desk.');
+      }).catch(function (e) {
+        if (localAccount && localAccount.user && localAccount.pin) { show(localAccount); return; }
+        fail(e && e.message ? e.message : 'The account service is not answering. Please ask the desk.');
+      });
+    }).catch(function (e) {
+      if (localAccount && localAccount.user && localAccount.pin) { show(localAccount); return; }
+      fail(e && e.message ? e.message : 'The account service is not answering. Please ask the desk.');
+    });
+  });
+})();
+
+/* Live storage footer. The server-rendered value is already in the HTML for
+   no-JS visitors; this quietly refreshes it and the usage bar. */
+(function () {
+  var live = document.getElementById('storage-live');
+  var bar  = document.getElementById('storage-bar');
+  if (!live) return;
+  /* Animate the bar in; fall back to the value rendered into the page. */
+  setTimeout(function () { if (bar && !bar.style.width) bar.style.width = '@STORAGE_PCT@%'; }, 1200);
+  fetch('/api/storage', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || d.free_gb == null || d.total_gb == null) return;
+      live.textContent = d.free_gb.toFixed(1) + ' GB free of ' +
+        d.total_gb.toFixed(1) + ' GB';
+      if (bar) {
+        var used = Math.max(0, Math.min(100, Math.round((d.total - d.free) * 100 / d.total)));
+        bar.style.width = used + '%';
+      }
+    })
+    .catch(function () {});
+})();
+
+/* Background pre-load: while the visitor reads their ID and PIN, quietly pull
+   the apps' script bundles into the browser cache (same site, so the cache is
+   shared). "Open my files" and Jellyfin then open without a 2-3 MB download.
+   Low priority, two at a time, skipped on Data Saver; the Pi serves these
+   from RAM. */
+(function () {
+  var c = navigator.connection || {};
+  if (c.saveData || /2g/.test(c.effectiveType || '') || !window.fetch) return;
+  function start() {
+    fetch('/prefetch.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        var q = [], order = ['@NEXTCLOUD_PORT@', '@JELLYFIN_PORT@'];
+        order.forEach(function (port) {
+          (d[port] || []).forEach(function (p) { q.push('http://' + location.hostname + ':' + port + p); });
+        });
+        function next() {
+          var u = q.shift(); if (!u) return;
+          fetch(u, { mode: 'no-cors', credentials: 'include', priority: 'low' })
+            .then(function (r) { return r.blob(); }, function () {})
+            .then(next, next);
+        }
+        next(); next();
+      })
+      .catch(function () {});
+  }
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(start, { timeout: 4000 });
+    }, 2500);
+  });
+})();
+</script>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

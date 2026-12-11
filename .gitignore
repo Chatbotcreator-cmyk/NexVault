@@ -1,0 +1,27 @@
+# Never commit real secrets
+config/secrets.env
+config/recovery-keys.txt
+docker/.env
+*.master-key
+.recovery-keys
+
+# Obsidian personal layout
+vault/.obsidian/workspace.json
+vault/.obsidian/cache/
+
+# Editor / OS noise
+*.swp
+*~
+.DS_Store
+*.log
+backups/
+# Encryption-key backups and other local backups
+backups/
+*.bak-*
+*.bak
+
+# Generated at render time by scripts/09-portal.sh / 18-warm-cache.py
+portal/index.html
+portal/nginx.conf
+portal/assets/prefetch.json
+portal/assets/.prefetch.json.tmp

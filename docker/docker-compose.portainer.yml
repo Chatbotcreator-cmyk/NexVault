@@ -1,0 +1,24 @@
+# ==============================================================================
+#  Portainer fallback dashboard.
+#
+#  Used ONLY if CasaOS cannot be installed (CasaOS officially targets Debian 12 /
+#  Ubuntu / Raspberry Pi OS; this host is Debian 13 trixie).
+#
+#  Portainer publishes 9000 (HTTPS) and 9443. Portainer is the standard Docker
+#  GUI and works fine on aarch64.
+# ==============================================================================
+name: annualday-cloud-tools
+
+services:
+  portainer:
+    image: portainer/portainer-ce:lts
+    container_name: ad_portainer
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:9000:9000"   # HTTP UI (deprecated but simplest for a LAN demo)
+      - "0.0.0.0:9443:9443"   # HTTPS UI
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${DATA_ROOT:-/srv/annualday}/portainer/data:/data
+    command: --admin-password-file /data/admin-password
+    mem_limit: 384m

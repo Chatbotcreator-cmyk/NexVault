@@ -1,0 +1,69 @@
+/* NexVault theme for Jellyfin - fonts served same-origin from /nexvault-assets/ */
+@font-face{font-family:"Big Shoulders";src:url(/nexvault-assets/bigshoulders-900.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Barlow";src:url(/nexvault-assets/barlow-600.woff2) format("woff2");font-weight:500 700;font-display:swap}
+:root{--nx-crimson:#c51a4a;--nx-crimson-light:#ff6b8f;--nx-ink:#101012;--nx-paper:#f4f1ea}
+
+/* Ink background like the poster's dark panels */
+.backgroundContainer,.backdropContainer+.backgroundContainer{background:#101012!important}
+.skinHeader.semiTransparent,.skinHeader-blurred{background:rgba(16,16,18,.86)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+
+/* Crimson accent everywhere Jellyfin uses its accent */
+.button-submit,.emby-button.button-submit,.raised.button-submit,.btnPlay.raised,.detailButton-primary{background:var(--nx-crimson)!important;color:#fff!important}
+.button-submit:hover,.raised.button-submit:hover{background:#a5123b!important}
+.emby-tab-button-active,.emby-tab-button.emby-button-foreground,.navMenuOption-selected,.headerTabs .emby-tab-button-active{color:var(--nx-crimson-light)!important}
+.emby-tab-button-active::after,.emby-tabs-slider .emby-tab-button-active{border-color:var(--nx-crimson)!important}
+.itemProgressBarForeground,.playedIndicator,.countIndicator,.mdl-slider-background-lower,.emby-slider-background-lower{background-color:var(--nx-crimson)!important}
+.emby-checkbox:checked+span+.checkboxOutline,.inputLabelFocused,.selectLabelFocused,.textareaLabelFocused{color:var(--nx-crimson-light)!important;border-color:var(--nx-crimson)!important}
+.emby-input:focus,.emby-select-withcolor:focus,.emby-textarea:focus{border-color:var(--nx-crimson)!important}
+.card:focus .cardBox,.cardBox:focus-within{box-shadow:0 0 0 3px var(--nx-crimson)!important}
+a:not(.button-link):not(.cardImageContainer):hover{color:var(--nx-crimson-light)}
+
+/* Poster typography for titles */
+.sectionTitle,.sectionTitle-cards,.pageTitle,.itemName.infoText,h1,.headerTabs .emby-tab-button{font-family:"Big Shoulders","Arial Narrow",sans-serif!important;letter-spacing:.02em}
+.sectionTitle,.sectionTitle-cards,.pageTitle{text-transform:uppercase;font-weight:900!important}
+.sectionTitle,.sectionTitle-cards{font-size:1.6em!important}
+.itemName.infoText{font-weight:800!important}
+body,.emby-button,.cardText,.listItemBodyText{font-family:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+
+/* Softer, rounder cards with a small lift on hover */
+.cardContent,.cardImageContainer,.cardScalable{border-radius:10px!important}
+.card .cardBox{transition:transform .18s ease}
+@media (hover:hover){.card:hover .cardBox{transform:translateY(-3px)}}
+
+/* Login screen */
+#loginPage .padded-left.padded-right,#loginPage .readOnlyContent{max-width:26em;margin:0 auto}
+#loginPage h1{font-size:2.6em!important;text-transform:uppercase}
+.disclaimerContainer,.loginDisclaimer{opacity:1!important;text-align:center}
+.nx-login{margin:1.2em auto 0;text-align:center;font-family:"Barlow",sans-serif}
+.nx-login b{display:block;font:900 2.4em/1 "Big Shoulders",sans-serif;letter-spacing:.02em;color:#f4f1ea}
+.nx-login b i{font-style:normal;color:var(--nx-crimson)}
+.nx-login span{display:block;margin-top:.5em;color:#c9c2b7}
+@media (prefers-reduced-motion:reduce){.card .cardBox{transition:none}}
+
+/* NexVault wordmark in the top bar (every screen size) */
+.skinHeader .headerLeft::after{content:"";flex:0 0 auto;width:112px;height:24px;margin:0 .6em;background:url(/nexvault-assets/logo-cream.png) left center/contain no-repeat}
+.skinHeader .headerLeft .pageTitleWithDefaultLogo{display:none!important}
+@media (max-width:420px){.skinHeader .headerLeft::after{width:92px;height:20px}}
+/* Login screen: NexVault card look */
+#loginPage{background:radial-gradient(120% 80% at 80% 100%,rgba(197,26,74,.28),transparent 60%),#101012}
+#loginPage .manualLoginForm,#loginPage .readOnlyContent{background:#18181b;border:1px solid #2a2a2e;border-radius:14px;padding:1.4em 1.2em;box-shadow:8px 8px 0 #c51a4a}
+#loginPage .emby-input{background:#0d0d0f;border-radius:8px;font-size:1.1em}
+#loginPage .button-submit{border-radius:8px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+/* Newer (React) toolbar: swap Jellyfin's icon for the NexVault wordmark */
+.MuiToolbar-root img[src*="icon-transparent"],.MuiToolbar-root img[src*="banner-"]{content:url(/nexvault-assets/logo-cream.png);max-width:none!important;max-height:none!important;height:26px!important;width:auto!important}
+/* the wordmark already says NexVault: hide the duplicate server-name text */
+.MuiToolbar-root a.MuiButton-root:has(img[src*="icon-transparent"]){font-size:0!important;padding-left:4px}
+.MuiToolbar-root a.MuiButton-root:has(img[src*="icon-transparent"]) .MuiButton-startIcon{margin:0}
+/* Visitors have no e-mail on file, so password reset can't work here */
+.btnForgotPassword{display:none!important}
+/* Wordmark next to the menu button when the toolbar has no logo (phones) */
+.MuiToolbar-root>button:first-child+.MuiBox-root{flex-grow:1;display:flex;align-items:center}
+.MuiToolbar-root>button:first-child+.MuiBox-root::before{content:"";display:block;width:100px;height:21px;margin:0 auto 0 4px;background:url(/nexvault-assets/logo-cream.png) left center/contain no-repeat}
+/* Crimson instead of Jellyfin blue */
+.MuiAvatar-root{background-color:#c51a4a!important;color:#fff!important}
+.emby-checkbox:checked+span+.checkboxOutline{background-color:#c51a4a!important;border-color:#c51a4a!important}
+.emby-checkbox:checked+span+.checkboxOutline .checkboxIcon{color:#fff!important}
+.emby-checkbox:focus+span+.checkboxOutline{border-color:#ff6b8f!important}
+.MuiButton-containedPrimary,.MuiFab-primary{background-color:#c51a4a!important}
+.MuiTab-root.Mui-selected{color:#ff6b8f!important}
+.MuiTabs-indicator{background-color:#c51a4a!important}

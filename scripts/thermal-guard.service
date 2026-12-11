@@ -1,0 +1,29 @@
+# ==============================================================================
+#  NexVault - thermal guard service
+#
+#  Why this exists: this Raspberry Pi 5 has NO fan
+#  (/sys/firmware/devicetree/base/cooling_fan/status == "disabled" and
+#  /sys/class/pwm is empty). It cools passively, and under sustained load it
+#  reaches the 85 C soft limit where the kernel throttles the CPU. On a demo
+#  stand that shows up as a stuttering stream, so the guard caps the clock
+#  before that happens and restores it once things cool down.
+#
+#  Installed by scripts/thermal-guard.sh --install
+# ==============================================================================
+
+[Unit]
+Description=Annual Day thermal guard (caps CPU before thermal throttling)
+Documentation=file:///home/makerspace/annualday-cloud/scripts/thermal-guard.sh
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/home/makerspace/annualday-cloud/scripts/thermal-guard.sh --loop
+Restart=always
+RestartSec=5
+# The guard only writes to cpufreq, which lives under /sys.
+ProtectHome=no
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

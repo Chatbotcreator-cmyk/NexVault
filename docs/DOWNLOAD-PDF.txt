@@ -1,0 +1,80 @@
+================================================================================
+  HOW TO GET THE PDF ONTO YOUR LAPTOP
+  NexVault - 5 page visitor & operator guide
+================================================================================
+
+  The file is already finished and lives on the Pi at:
+
+      /home/makerspace/annualday-cloud/docs/NexVault-Guide.pdf
+
+  You do NOT need the email account for this. Copy it over with scp.
+
+--------------------------------------------------------------------------------
+  STEP 1 - Run this on your LAPTOP (in a normal Terminal window,
+            NOT inside the SSH session on the Pi)
+--------------------------------------------------------------------------------
+
+  Wired to the same network as the Pi:
+
+      scp makerspace@192.168.110.75:/home/makerspace/annualday-cloud/docs/NexVault-Guide.pdf ~/Downloads/
+
+  Joined the Pi's own Wi-Fi (AnnualDay-Cloud):
+
+      scp makerspace@192.168.42.1:/home/makerspace/annualday-cloud/docs/NexVault-Guide.pdf ~/Downloads/
+
+  It will ask for the Pi's login password, then the file lands in your
+  Downloads folder. Change ~/Downloads/ to any folder you like, for example:
+
+      scp makerspace@192.168.110.75:/home/makerspace/annualday-cloud/docs/NexVault-Guide.pdf ./
+
+  If macOS/Linux is missing scp, rsync does the same job:
+
+      rsync -avz makerspace@192.168.110.75:/home/makerspace/annualday-cloud/docs/NexVault-Guide.pdf ~/Downloads/
+
+--------------------------------------------------------------------------------
+  STEP 2 - Alternative: pull it with the browser (no scp)
+--------------------------------------------------------------------------------
+
+  On the PI, in your SSH session, run:
+
+      python3 -m http.server 8899 --directory /home/makerspace/annualday-cloud/docs
+
+  On your LAPTOP, open this in the browser and save the file:
+
+      http://192.168.110.75:8899/NexVault-Guide.pdf
+
+  Stop the little server on the Pi again with Ctrl+C when you are done.
+
+--------------------------------------------------------------------------------
+  USEFUL EXTRAS
+--------------------------------------------------------------------------------
+
+  * Check the file is there and how big it is (run on the Pi):
+
+      ls -lh /home/makerspace/annualday-cloud/docs/NexVault-Guide.pdf
+
+  * Regenerate the PDF after editing its source (run on the Pi):
+
+      cd /home/makerspace/annualday-cloud/docs
+      chromium --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+        --no-pdf-header-footer --print-to-pdf=NexVault-Guide.pdf \
+        "file://$PWD/annualday-guide.html"
+
+  * The editable source of the document is the same folder:
+      annualday-guide.html
+
+  * The Wi-Fi sign PDF is generated the same way from wifi-sign.html:
+      NexVault-WiFi-Sign.pdf
+
+--------------------------------------------------------------------------------
+  WHAT IS IN THE PDF (5 pages, A4)
+--------------------------------------------------------------------------------
+
+  1. Cover            - what the project is, how the pieces fit together
+  2. The idea         - the four services, why it works anywhere, at a glance
+  3. Visitor walkthrough - five steps from joining Wi-Fi to watching a film,
+                            with the Wi-Fi password and the visitor login steps
+  4. Operations       - power on and auto-start, everyday commands, admin side
+  5. Troubleshooting  - the six most likely problems, care in the hall, manual
+
+================================================================================

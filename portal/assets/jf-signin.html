@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101012">
+<title>NexVault · Films &amp; music</title>
+<link rel="icon" type="image/png" href="/nexvault-assets/nx-favicon.png">
+<style>
+@font-face{font-family:"Big Shoulders";src:url(/nexvault-assets/bigshoulders-900.woff2) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:"Barlow";src:url(/nexvault-assets/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}
+html,body{height:100%;margin:0;background:#101012;color:#f4f1ea}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;font-family:"Barlow",system-ui,-apple-system,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+.logo{width:min(70vw,360px);height:auto;animation:in .5s cubic-bezier(.2,.7,.2,1) both}
+.msg{font-size:15px;letter-spacing:.04em;color:#c9c2b7;display:flex;gap:10px;align-items:center;animation:in .5s .12s cubic-bezier(.2,.7,.2,1) both}
+.spin{width:16px;height:16px;border:2px solid #c51a4a;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+.bar{width:min(60vw,240px);height:4px;background:#2a2a2e;overflow:hidden;border-radius:2px}
+.bar i{display:block;height:100%;width:40%;background:#c51a4a;animation:slide 1.1s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head>
+<body>
+<img class="logo" src="/nexvault-assets/logo-cream.png" alt="NexVault" width="820" height="186">
+<div class="msg"><span class="spin" aria-hidden="true"></span><span id="m">Signing you in to films &amp; music&hellip;</span></div>
+<div class="bar" aria-hidden="true"><i></i></div>
+<script>
+(function () {
+  var done = false;
+  function go(url) { if (done) return; done = true; location.replace(url); }
+  /* Never leave a visitor stuck on this screen. */
+  setTimeout(function () { go('/web/'); }, 8000);
+  fetch('/nexvault/jf-session', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !d.token) { go('/web/'); return; }
+      try {
+        var creds = { Servers: [{
+          ManualAddress: location.origin, manualAddressOnly: true,
+          Id: d.server_id, Name: d.server_name,
+          DateLastAccessed: Date.now(), LastConnectionMode: 2,
+          UserId: d.user_id, AccessToken: d.token
+        }] };
+        localStorage.setItem('jellyfin_credentials', JSON.stringify(creds));
+        localStorage.setItem('_deviceId2', d.device_id);
+      } catch (e) {}
+      go('/web/#/home');
+    })
+    .catch(function () { go('/web/'); });
+})();
+</script>
+</body></html>

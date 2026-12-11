@@ -1,0 +1,823 @@
+# ==============================================================================
+#  NexVault - visitor portal + app gateway (nginx)
+#
+#  This one file does two jobs. Read Part 2 first: it is the newer half and it
+#  is what makes every app reachable at the URL a visitor already knows while
+#  still offering them a way back to the portal. Part 1 is the landing page.
+# ==============================================================================
+#
+#  PART 2 - THE APP GATEWAY (the reason you can always get back to the portal)
+# ==============================================================================
+#
+#  THE PROBLEM THIS SOLVES
+#  -----------------------
+#  Once a visitor taps a card and lands inside Nextcloud / Jellyfin / Uptime
+#  Kuma, there is no way back to the landing page. Their only options are the
+#  browser Back button (which walks their history, not to the portal) or typing
+#  the address again. On a demo table that is a dead end.
+#
+#  THE FIX
+#  -------
+#  These three ports are now published by THIS container instead of by each
+#  app's container. nginx reverse-proxies them back, byte-for-byte transparent,
+#  and injects one small "back to Annual Day" badge into every HTML page.
+#
+#  Why this is safe, given Nextcloud has exactly one web root:
+#    * `proxy_pass http://nextcloud:80;` has NO path component, so nginx passes
+#      the ORIGINAL request URI through untouched and forwards the original
+#      Host header. Nextcloud therefore still believes it lives at "/".
+#    * Nothing about `overwritewebroot`, `htaccess` or asset URLs changes.
+#    * The failure mode of the earlier /files/ attempt does not apply: that one
+#      changed Nextcloud's own idea of where it lives. This changes nothing
+#      inside Nextcloud at all - only what is in front of it.
+#
+#  The URLs a visitor uses are IDENTICAL to before:
+#      http://annualday.local:8080   Nextcloud
+#      http://annualday.local:8096   Jellyfin
+#      http://annualday.local:3001   Uptime Kuma
+#
+#  WHAT THE BADGE IS MADE OF - AND WHY IT IS ONLY CSS
+#  --------------------------------------------------
+#  It is a single <a> plus a <style> block. No JavaScript at all, deliberately:
+#
+#    * Nextcloud ships a strict Content-Security-Policy whose script-src is
+#      nonce-only with 'strict-dynamic'. Any injected <script> would be blocked
+#      outright, so an injected button driven by JS simply would not appear.
+#    * That same policy allows `style-src 'self' 'unsafe-inline'`, so inline
+#      CSS is permitted.
+#    * Jellyfin and Uptime Kuma send no CSP header whatsoever.
+#
+#  So CSS-only is not a shortcut here, it is the only approach that renders on
+#  all three apps at once.
+#
+#  LINK TARGET
+#  -----------
+#  `http://$host/` - the visitor's own hostname, port stripped. Someone who
+#  arrived via the QR code / IP gets the IP back; someone who typed
+#  annualday.local gets the name back. Either way they land on the portal,
+#  never back inside the app they came from.
+# ==============================================================================
+
+# Required for WebSocket upgrade (Jellyfin session sync, Uptime Kuma live
+# socket). Maps Upgrade:websocket -> "upgrade", everything else -> "close".
+map $http_upgrade $ad_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# The injected badge. Same three rules repeated per server below only because
+# the stock nginx:alpine image has no snippets directory to include from.
+# ------------------------------------------------------------------------------
+#  WHY THERE IS NO `gunzip on;` HERE  (this cost an hour - do not "fix" it back)
+# ------------------------------------------------------------------------------
+#  sub_filter can only match text it can actually read. If Apache gzips the HTML
+#  the way it normally would, the markup reaches nginx compressed, sub_filter
+#  matches NOTHING, and the badge silently disappears - for precisely the
+#  browsers that send `Accept-Encoding: gzip`, i.e. all of them.
+#
+#  Measured on this box, with `gunzip on` enabled:
+#      request without Accept-Encoding      -> badge present
+#      request with    Accept-Encoding: gzip -> badge ABSENT
+#  nginx reported nothing wrong and `nginx -t` passed, so it fails silently and
+#  looks like a sub_filter typo rather than a compression problem.
+#
+#  The fix is `proxy_set_header Accept-Encoding "";` in each location below: it
+#  asks the upstream for plain, uncompressed markup so sub_filter always has
+#  readable text. The `gzip on;` that remains then compresses the FILTERED result
+#  on the way out, so the visitor still gets a compressed page.
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+#  WHY UPSTREAMS USE `set` + A VARIABLE  (not a bare hostname)
+# ------------------------------------------------------------------------------
+#  A plain `proxy_pass http://nextcloud:80;` makes nginx resolve the name ONCE,
+#  at config load, and pin that IP forever. Docker hands containers new IPs on
+#  restart, so after any app container restarts the gateway keeps dialing a
+#  stale address and every app comes back as "connect() failed" / HTTP 502.
+#  We hit this exactly: the restore rehearsal restarted the apps and all three
+#  gateways 502ed until the portal was reloaded. `set $ad_upstream ...` plus a
+#  `resolver 127.0.0.11` (Docker's embedded DNS) makes nginx re-resolve at
+#  request time instead. The request URI is still passed through untouched.
+# ------------------------------------------------------------------------------
+
+# --------------------------------------------------------------- speed ----
+# One RAM cache (tmpfs, see docker-compose) for the apps' fixed files: scripts,
+# styles, fonts, icons and Jellyfin posters. They are fetched from the app ONCE,
+# already gzip-compressed by the app, and then every phone is served straight
+# from memory - no PHP worker, no re-compression. proxy_cache_lock makes a crowd
+# of phones asking for the same file at the same moment wait for that one fetch.
+proxy_cache_path /var/cache/nginx/nexvault levels=1:2 keys_zone=ad_static:8m
+                 max_size=150m inactive=14d use_temp_path=off;
+
+# ---------------------------------------------------------------- security --
+# Visitor Wi-Fi clients (the closed AP). Used to keep admin-only surfaces off
+# the visitor network while the wired/admin side keeps full access.
+geo $ad_visitor {
+    default         0;
+    192.168.42.0/24 1;
+}
+# Uptime Kuma: visitors get the public status page only. Its admin UI and the
+# socket.io channel that the admin login uses are refused on the visitor AP.
+map "$ad_visitor:$uri" $ad_kuma_block {
+    default 0;
+    "~^1:/socket\.io/" 1;
+    "~^1:/(dashboard|settings|add|edit|clone|maintenance|add-maintenance|manage-status-page|add-status-page|setup|setup-database|list)(/|$)" 1;
+}
+# Account API: per-device request budget (the provisioner has its own limits too).
+limit_req_zone $binary_remote_addr zone=ad_api:1m rate=4r/s;
+limit_req_status 429;
+# Password guesses, all visitor devices COMBINED: Nextcloud's login form, any
+# HTTP Basic auth (WebDAV clients), and Jellyfin's AuthenticateByName. One shared
+# budget means changing Wi-Fi address (MAC randomisation) buys an attacker
+# nothing, while 4-digit PINs stay practical. "Open my files" signs in from the
+# provisioner directly to Nextcloud and never touches this limit. Requests that
+# are not a password attempt get an empty key, which nginx does not count.
+map "$request_method:$uri" $ad_pw_form {
+    default "";
+    "POST:/login"                      "1";
+    "POST:/Users/AuthenticateByName"   "1";
+    "~^POST:/Users/[^/]+/Authenticate$" "1";
+}
+map $http_authorization $ad_pw_basic {
+    default "";
+    "~*^Basic " "1";
+}
+map "$ad_visitor$ad_pw_form$ad_pw_basic" $ad_pw_key {
+    default  "";
+    "~^1.*1" "visitor-logins";
+}
+limit_req_zone $ad_pw_key zone=ad_pw:1m rate=30r/m;
+
+# Versioned static bundles (file.js?<hash>) never change: let phones keep them.
+map $request_uri $ad_static_cache {
+    default "";
+    "~*\.(?:js|mjs|css|woff2?|ttf|svg|png|jpe?g|webp|gif|ico)\?[0-9a-f]{8,}$" "public, max-age=2592000, immutable";
+}
+
+# Jellyfin image path: anonymous for cached GET/HEAD, authenticated otherwise.
+map $request_method $ad_img_auth   { GET ""; HEAD ""; default $http_authorization; }
+map $request_method $ad_img_cookie { GET ""; HEAD ""; default $http_cookie; }
+
+server {
+    listen      8080;
+    listen      [::]:8080;
+    server_name _;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # ---- transparent proxy, webroot untouched -------------------------------
+    # ---------------------------------------------------------------------
+    #  !! KEEP EVERY proxy_set_header INSIDE location / - READ THIS FIRST !!
+    # ---------------------------------------------------------------------
+    #  nginx does NOT merge proxy_set_header across levels. The moment a
+    #  location block defines even ONE proxy_set_header of its own, ALL of the
+    #  proxy_set_header directives inherited from this server level are
+    #  DISCARDED, silently, with no warning at nginx -t.
+    #
+    #  That is exactly how this gateway shipped broken the first time: a
+    #  `proxy_set_header Connection ""` inside location / wiped out
+    #  `proxy_set_header Host $host`, so nginx began forwarding
+    #  `Host: nextcloud` instead of the visitor's hostname. Nextcloud rejected
+    #  every request with HTTP 400 {"error":"Trusted domain error."}.
+    #  Jellyfin and Uptime Kuma were silently affected too - they just do not
+    #  enforce trusted domains, so they kept "working" while generating URLs
+    #  from the wrong host.
+    #
+    #  RULE FOR THIS FILE: if you add a proxy_set_header, add it to the
+    #  location block, and make sure the block also sets Host.
+
+    # Uploads. 0 = unlimited, so a 2 GB video dropped in from a phone is not
+    # rejected by nginx and then silently truncated by PHP.
+    client_max_body_size 0;
+    proxy_request_buffering off;
+
+    # Long uploads over exhibition Wi-Fi are the slowest thing this box does.
+    proxy_connect_timeout 60s;
+    proxy_send_timeout    900s;
+    proxy_read_timeout    900s;
+
+    server_tokens off;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+
+    # ---- badge injection ----------------------------------------------------
+    gzip                on;
+    gzip_vary           on;
+    gzip_min_length     512;
+    gzip_types          text/css text/javascript application/javascript application/x-javascript application/json text/plain text/xml application/xml image/svg+xml application/manifest+json font/ttf application/vnd.ms-fontobject;
+    gzip_comp_level     4;
+    gzip_proxied        any;
+
+    # NOTE: sub_filter takes exactly two arguments (search, replacement). There
+    # is no "sub_filter on;" - the switch is sub_filter_once. sub_filter_types
+    # is omitted because text/html is already the only default.
+    sub_filter_once     on;
+    sub_filter '</body>' '<a class="ad-back" href="http://$host/" title="Back to NexVault home">&#8592;&nbsp;NexVault</a><style>.ad-back{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:2147483647;font:800 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:#c51a4a;padding:11px 15px;border-radius:999px;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.3);opacity:.94;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,opacity .2s}.ad-back:hover{opacity:1}.ad-back:active{transform:scale(.95)}@media (max-width:640px){.ad-back{font-size:11px;padding:10px 13px}}</style></body>';
+
+    # NexVault fonts/art for the apps' custom CSS, served same-origin (no CORS).
+    location ^~ /nexvault-assets/ {
+        alias /usr/share/nginx/html/assets/;
+        access_log off;
+        add_header Cache-Control "public, max-age=604800, immutable" always;
+        types { font/woff2 woff2; image/webp webp; image/png png; image/svg+xml svg; }
+    }
+
+    # Theme CSS + logo/background images: Nextcloud marks them "private" and
+    # builds each CSS in ~1.5 s, but with user theming disabled they are the
+    # same for everyone and their URLs carry a cache-buster (?v=), so they are
+    # safe to share from the RAM cache. Must come BEFORE the generic block.
+    # (was: Cached fixed files, see "speed" at the top). Full header set on purpose:
+    # a location that sets ANY proxy_set_header must set all of them.
+    location ~ ^/(?:index\.php/)?apps/theming/(?:theme/[a-z-]+\.css|image/|favicon|icon|manifest) {
+        set $ad_upstream nextcloud:80;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   Accept-Encoding   "gzip";
+        proxy_set_header   Connection        "";
+        proxy_set_header   Cookie            "";
+        proxy_set_header   Authorization     "";
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+        proxy_cache            ad_static;
+        proxy_cache_key        "$server_port$uri$is_args$args";
+        proxy_cache_valid      200 7d;
+        proxy_cache_lock       on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_use_stale  error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_ignore_headers   Set-Cookie Vary Cache-Control Expires;
+        proxy_hide_header      Set-Cookie;
+        gunzip                 on;
+        access_log             off;
+        add_header X-Cache $upstream_cache_status always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    # Cached fixed files (see "speed" at the top). Full header set on purpose:
+    # a location that sets ANY proxy_set_header must set all of them.
+    location ~* ^/(?:dist|core|apps|custom_apps|themes|resources)/.+\.(?:js|mjs|css|svg|png|jpe?g|gif|ico|webp|woff2?|ttf|otf|map|wasm)$ {
+        set $ad_upstream nextcloud:80;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   Accept-Encoding   "gzip";
+        proxy_set_header   Connection        "";
+        proxy_set_header   Cookie            "";
+        proxy_set_header   Authorization     "";
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+        proxy_cache            ad_static;
+        proxy_cache_key        "$server_port$uri$is_args$args";
+        proxy_cache_valid      200 7d;
+        proxy_cache_lock       on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_use_stale  error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_ignore_headers   Set-Cookie Vary;
+        proxy_hide_header      Set-Cookie;
+        gunzip                 on;
+        access_log             off;
+        add_header X-Cache $upstream_cache_status always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+
+    location / {
+        limit_req zone=ad_pw burst=20 nodelay;
+        set $ad_upstream nextcloud:80;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+
+        proxy_set_header   Host              $host;
+        # Blank = "send no Accept-Encoding upstream" so the HTML arrives as
+        # plain text and sub_filter can inject the badge. See the note above.
+        proxy_set_header   Accept-Encoding   "";
+        proxy_set_header   Connection        "";
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+    }
+}
+
+server {
+    listen      8096;
+    listen      [::]:8096;
+    server_name _;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # ---------------------------------------------------------------------
+    #  !! KEEP EVERY proxy_set_header INSIDE location / - READ THIS FIRST !!
+    # ---------------------------------------------------------------------
+    #  nginx does NOT merge proxy_set_header across levels. The moment a
+    #  location block defines even ONE proxy_set_header of its own, ALL of the
+    #  proxy_set_header directives inherited from this server level are
+    #  DISCARDED, silently, with no warning at nginx -t.
+    #
+    #  That is exactly how this gateway shipped broken the first time: a
+    #  `proxy_set_header Connection ""` inside location / wiped out
+    #  `proxy_set_header Host $host`, so nginx began forwarding
+    #  `Host: nextcloud` instead of the visitor's hostname. Nextcloud rejected
+    #  every request with HTTP 400 {"error":"Trusted domain error."}.
+    #  Jellyfin and Uptime Kuma were silently affected too - they just do not
+    #  enforce trusted domains, so they kept "working" while generating URLs
+    #  from the wrong host.
+    #
+    #  RULE FOR THIS FILE: if you add a proxy_set_header, add it to the
+    #  location block, and make sure the block also sets Host.
+
+    client_max_body_size 0;
+    server_tokens off;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header Cache-Control $ad_static_cache;
+
+    proxy_connect_timeout 60s;
+    proxy_send_timeout    900s;
+    proxy_read_timeout    900s;
+
+    gzip                on;
+    gzip_vary           on;
+    gzip_min_length     512;
+    gzip_types          text/css text/javascript application/javascript application/x-javascript application/json text/plain text/xml application/xml image/svg+xml application/manifest+json font/ttf application/vnd.ms-fontobject;
+    gzip_comp_level     4;
+    gzip_proxied        any;
+
+    # NOTE: sub_filter takes exactly two arguments (search, replacement). There
+    # is no "sub_filter on;" - the switch is sub_filter_once. sub_filter_types
+    # is omitted because text/html is already the only default.
+    sub_filter_once     on;
+    # NexVault branding for Jellyfin's HTML shell (works for every Jellyfin
+    # version: only plain markup is matched, never hashed file names).
+    #   tab title + home-screen name, the loading logo, the header logo, and a
+    #   tiny title hook so page titles say "NexVault" instead of "Jellyfin".
+    sub_filter '<title>Jellyfin</title>' '<title>NexVault</title>';
+    sub_filter 'name="application-name" content="Jellyfin"' 'name="application-name" content="NexVault"><meta name="apple-mobile-web-app-title" content="NexVault"';
+    sub_filter 'name="theme-color" content="#202020"' 'name="theme-color" content="#101012"';
+    sub_filter 'rel="apple-touch-icon" sizes="180x180" href="' 'rel="apple-touch-icon" sizes="180x180" href="/nexvault-assets/nx-touch-180.png" data-orig="';
+    sub_filter 'rel="shortcut icon" href="' 'rel="icon" type="image/png" href="/nexvault-assets/nx-favicon.png" data-orig="';
+    sub_filter '</head>' '<style>.splashLogo{background-image:url(/nexvault-assets/logo-cream.png)!important;background-size:min(64vw,380px) auto!important;background-position:50% 50%!important}body,.backgroundContainer{background-color:#101012}.pageTitleWithDefaultLogo,.pageTitleWithLogo{background-image:url(/nexvault-assets/logo-cream.png)!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:0 50%!important;min-width:7.5em}</style><script>(function(){try{var d=Object.getOwnPropertyDescriptor(Document.prototype,"title");Object.defineProperty(document,"title",{configurable:true,get:function(){return d.get.call(this)},set:function(v){d.set.call(this,String(v).replace(/Jellyfin/g,"NexVault"))}});document.title=document.title}catch(e){}})();</script></head>';
+    sub_filter '</body>' '<a class="ad-back" href="http://$host/" title="Back to NexVault home">&#8592;&nbsp;NexVault</a><style>.ad-back{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:2147483647;font:800 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:#c51a4a;padding:11px 15px;border-radius:999px;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.45);opacity:.94;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,opacity .2s}.ad-back:hover{opacity:1}.ad-back:active{transform:scale(.95)}@media (max-width:640px){.ad-back{font-size:11px;padding:10px 13px}}.videoPlayerContainer~.ad-back,.layout-tv .ad-back{display:none}</style></body>';
+
+    # Jellyfin auto sign-in: the tile opens /nexvault/signin, which asks the
+    # provisioner (with the visitor's device cookie) for their own Jellyfin
+    # session and hands it to the Jellyfin web app. No account -> normal login.
+    location = /nexvault/signin {
+        alias /usr/share/nginx/html/assets/jf-signin.html;
+        default_type text/html;
+        add_header Cache-Control "no-cache" always;
+        add_header Referrer-Policy "no-referrer" always;
+    }
+    location = /nexvault/jf-session {
+        limit_req zone=ad_api burst=30 nodelay;
+        proxy_pass         http://provisioner:9099/jf-session;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout    30s;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # NexVault's own web-app manifest (home-screen name + icon) for Jellyfin.
+    location = /web/manifest.json {
+        alias /usr/share/nginx/html/assets/jellyfin-manifest.json;
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # NexVault fonts/art for the apps' custom CSS, served same-origin (no CORS).
+    location ^~ /nexvault-assets/ {
+        alias /usr/share/nginx/html/assets/;
+        access_log off;
+        add_header Cache-Control "public, max-age=604800, immutable" always;
+        types { font/woff2 woff2; image/webp webp; image/png png; image/svg+xml svg; }
+    }
+
+    # Cached fixed files (see "speed" at the top). Full header set on purpose:
+    # a location that sets ANY proxy_set_header must set all of them.
+    location ~* ^/web/.+\.(?:js|css|svg|png|jpe?g|gif|ico|webp|woff2?|ttf|wasm|json)$ {
+        set $ad_upstream jellyfin:8096;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   Accept-Encoding   "gzip";
+        proxy_set_header   Connection        "";
+        proxy_set_header   Cookie            "";
+        proxy_set_header   Authorization     "";
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+        proxy_cache            ad_static;
+        proxy_cache_key        "$server_port$uri$is_args$args";
+        proxy_cache_valid      200 1d;
+        proxy_cache_lock       on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_use_stale  error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_ignore_headers   Set-Cookie Vary;
+        proxy_hide_header      Set-Cookie;
+        gunzip                 on;
+        access_log             off;
+        add_header X-Cache $upstream_cache_status always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cache-Control $ad_static_cache;
+    }
+
+    # Cached fixed files (see "speed" at the top). Full header set on purpose:
+    # a location that sets ANY proxy_set_header must set all of them.
+    location ~* ^/Items/[^/]+/Images/ {
+        set $ad_upstream jellyfin:8096;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   Accept-Encoding   "gzip";
+        proxy_set_header   Connection        "";
+        # Strip sign-in only on reads (shared cache); uploads/deletes from the
+        # admin dashboard must keep their token.
+        proxy_set_header   Cookie            $ad_img_cookie;
+        proxy_set_header   Authorization     $ad_img_auth;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+        proxy_cache            ad_static;
+        proxy_cache_key        "$server_port$uri$is_args$args";
+        proxy_cache_valid      200 1d;
+        proxy_cache_lock       on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_use_stale  error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_ignore_headers   Set-Cookie Vary;
+        proxy_hide_header      Set-Cookie;
+        gunzip                 on;
+        access_log             off;
+        add_header X-Cache $upstream_cache_status always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cache-Control "public, max-age=86400";
+    }
+
+    location / {
+        limit_req zone=ad_pw burst=20 nodelay;
+        set $ad_upstream jellyfin:8096;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+
+        proxy_set_header   Host              $host;
+        # Blank = "send no Accept-Encoding upstream" so the HTML arrives as
+        # plain text and sub_filter can inject the badge. See the note above.
+        proxy_set_header   Accept-Encoding   "";
+        proxy_set_header   Upgrade           $http_upgrade;
+        proxy_set_header   Connection        $ad_connection_upgrade;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+
+        # Video streaming. Buffering must be OFF or a seek buffers the whole
+        # remainder first; temp files must be 0 so nginx never spools video to
+        # the SD card; chunked encoding is disabled because several players
+        # (notably the Jellyfin web client and some TVs) mis-handle chunked
+        # video responses.
+        proxy_buffering            off;
+        proxy_max_temp_file_size   0;
+        proxy_request_buffering     off;
+        chunked_transfer_encoding  off;
+    }
+}
+
+server {
+    listen      3001;
+    listen      [::]:3001;
+    server_name _;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # ---------------------------------------------------------------------
+    #  !! KEEP EVERY proxy_set_header INSIDE location / - READ THIS FIRST !!
+    # ---------------------------------------------------------------------
+    #  nginx does NOT merge proxy_set_header across levels. The moment a
+    #  location block defines even ONE proxy_set_header of its own, ALL of the
+    #  proxy_set_header directives inherited from this server level are
+    #  DISCARDED, silently, with no warning at nginx -t.
+    #
+    #  That is exactly how this gateway shipped broken the first time: a
+    #  `proxy_set_header Connection ""` inside location / wiped out
+    #  `proxy_set_header Host $host`, so nginx began forwarding
+    #  `Host: nextcloud` instead of the visitor's hostname. Nextcloud rejected
+    #  every request with HTTP 400 {"error":"Trusted domain error."}.
+    #  Jellyfin and Uptime Kuma were silently affected too - they just do not
+    #  enforce trusted domains, so they kept "working" while generating URLs
+    #  from the wrong host.
+    #
+    #  RULE FOR THIS FILE: if you add a proxy_set_header, add it to the
+    #  location block, and make sure the block also sets Host.
+
+    client_max_body_size 0;
+    server_tokens off;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+
+    proxy_connect_timeout 60s;
+    proxy_send_timeout    300s;
+    proxy_read_timeout    300s;
+
+    gzip                on;
+    gzip_vary           on;
+    gzip_min_length     512;
+    gzip_types          text/css text/javascript application/javascript application/x-javascript application/json text/plain text/xml application/xml image/svg+xml application/manifest+json font/ttf application/vnd.ms-fontobject;
+    gzip_comp_level     4;
+    gzip_proxied        any;
+
+    # NOTE: sub_filter takes exactly two arguments (search, replacement). There
+    # is no "sub_filter on;" - the switch is sub_filter_once. sub_filter_types
+    # is omitted because text/html is already the only default.
+    sub_filter_once     on;
+    sub_filter '</head>' '<style>@font-face{font-family:"Big Shoulders";src:url(/nexvault-assets/bigshoulders-900.woff2) format("woff2");font-weight:900;font-display:swap}@font-face{font-family:"Barlow";src:url(/nexvault-assets/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}html,body,#app,.main{background:#f4f1ea!important}body{font-family:"Barlow",system-ui,-apple-system,sans-serif!important;color:#101012}.title-flex{border-bottom:10px solid #101012;padding-bottom:14px;margin-bottom:22px!important;box-shadow:0 10px 0 -6px #c51a4a}.title-flex .logo{content:url(/nexvault-assets/logo-ink.png);height:40px!important;width:auto!important;border-radius:0!important;background:none!important}.title-flex .logo-wrapper{background:none!important;box-shadow:none!important}.title-flex>span,.title-flex h1,.title-flex .title{font:900 34px/1 "Big Shoulders",sans-serif!important;text-transform:uppercase;letter-spacing:.02em;font-size:0!important}.title-flex>span:not(.logo-wrapper)::after{content:"Live status";font:900 30px/1 "Big Shoulders",sans-serif;color:#c51a4a;text-transform:uppercase}.group-title,h2{font-family:"Big Shoulders",sans-serif!important;font-weight:900!important;text-transform:uppercase;letter-spacing:.02em}.shadow-box{background:#fbf9f4!important;border:2px solid #101012!important;border-radius:0!important;box-shadow:6px 6px 0 #c51a4a!important}.overall-status{font-family:"Big Shoulders",sans-serif!important;text-transform:uppercase;font-weight:900;font-size:1.5em}.badge.bg-primary{background:#2f6b4f!important}.item-name{font-weight:700}.custom-footer-text,.refresh-info,footer{color:#5b5650!important}</style></head>';
+    sub_filter '</body>' '<a class="ad-back" href="http://$host/" title="Back to NexVault home">&#8592;&nbsp;NexVault</a><style>.ad-back{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:2147483647;font:800 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:#c51a4a;padding:11px 15px;border-radius:999px;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.3);opacity:.94;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,opacity .2s}.ad-back:hover{opacity:1}.ad-back:active{transform:scale(.95)}@media (max-width:640px){.ad-back{font-size:11px;padding:10px 13px}}</style></body>';
+
+    # Cached fixed files (see "speed" at the top). Full header set on purpose:
+    # a location that sets ANY proxy_set_header must set all of them.
+    location ^~ /nexvault-assets/ {
+        alias /usr/share/nginx/html/assets/;
+        access_log off;
+        add_header Cache-Control "public, max-age=604800, immutable" always;
+        types { font/woff2 woff2; image/webp webp; image/png png; image/svg+xml svg; }
+    }
+
+    location ^~ /assets/ {
+        set $ad_upstream uptime-kuma:3001;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   Accept-Encoding   "gzip";
+        proxy_set_header   Connection        "";
+        proxy_set_header   Cookie            "";
+        proxy_set_header   Authorization     "";
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+        proxy_cache            ad_static;
+        proxy_cache_key        "$server_port$uri$is_args$args";
+        proxy_cache_valid      200 7d;
+        proxy_cache_lock       on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_use_stale  error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_ignore_headers   Set-Cookie Vary;
+        proxy_hide_header      Set-Cookie;
+        gunzip                 on;
+        access_log             off;
+        add_header X-Cache $upstream_cache_status always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+
+    location / {
+        if ($ad_kuma_block) { return 403 "The Uptime Kuma admin panel is not available on the visitor Wi-Fi. Use the Status tile on the NexVault home page.\n"; }
+        set $ad_upstream uptime-kuma:3001;
+        proxy_pass         http://$ad_upstream;
+        proxy_http_version 1.1;
+
+        proxy_set_header   Host              $host;
+        # Blank = "send no Accept-Encoding upstream" so the HTML arrives as
+        # plain text and sub_filter can inject the badge. See the note above.
+        proxy_set_header   Accept-Encoding   "";
+        proxy_set_header   Upgrade           $http_upgrade;
+        proxy_set_header   Connection        $ad_connection_upgrade;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+        proxy_set_header   X-Forwarded-Port  $server_port;
+    }
+}
+
+# ==============================================================================
+#  PART 1 - THE PORTAL PAGE ITSELF
+# ==============================================================================
+#
+#  Two jobs:
+#
+#    1. Serve the mobile welcome page (static, inline CSS/SVG, zero external
+#      requests) so it renders instantly and works with no internet.
+#
+#    2. Answer the captive-portal probe URLs that phones use to decide whether
+#      a Wi-Fi network has internet. This is what makes the "a webpage pops
+#      up when you join the Wi-Fi" behaviour possible.
+#
+#  How the auto-popup actually works (and its honest limitation):
+#
+#    A phone joining a Wi-Fi sends a probe such as
+#      Android : GET http://connectivitycheck.gstatic.com/generate_204
+#      iPhone  : GET http://captive.apple.com/hotspot-detect.html
+#      Windows : GET http://www.msftconnecttest.com/connecttest.txt
+#
+#    We deliberately answer these with the "network is fine" response instead
+#    of a redirect. If we redirected, the OS would show its own "Sign in to
+#    network" sheet - a phone-owned page, not the visitor's browser. By
+#    validating the network, Android/iOS keep Wi-Fi as the default route even
+#    when mobile data is on, and the visitor can simply type
+#    http://192.168.42.1:8088/ in Safari/Chrome.
+#
+#    The AP is still closed: validating the probe does not provide internet.
+#    dnsmasq answers every name with 192.168.42.1, so any typed name lands on
+#    the portal as well.
+# ==============================================================================
+
+server {
+    listen      80 default_server;
+    listen      [::]:80 default_server;
+    server_name _;
+
+    root  /usr/share/nginx/html;
+    index index.html;
+
+    charset utf-8;
+    server_tokens off;
+    absolute_redirect off;
+
+    gzip              on;
+    gzip_vary         on;
+    gzip_comp_level   5;
+    gzip_types        text/plain text/css application/javascript application/json image/svg+xml application/manifest+json;
+    gzip_min_length   256;
+
+    # Local static site: keep file descriptors warm for repeat phone loads.
+    open_file_cache          max=200 inactive=60s;
+    open_file_cache_valid    120s;
+    open_file_cache_min_uses 2;
+    open_file_cache_errors   on;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options        SAMEORIGIN always;
+    add_header Referrer-Policy        no-referrer always;
+    # The page must never be indexed by a search engine.
+    add_header X-Robots-Tag           "noindex, nofollow" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://$host:8080 http://$host:8096; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" always;
+
+    # Cache the page briefly: a visitor reload should be instant, but a change
+    # to the addresses must appear within a minute.
+    # NOTE: add_header here overrides server-level headers, so repeat them.
+    location = /index.html {
+        add_header Cache-Control "public, max-age=60" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options        SAMEORIGIN always;
+        add_header Referrer-Policy        no-referrer always;
+        add_header X-Robots-Tag           "noindex, nofollow" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://$host:8080 http://$host:8096; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" always;
+        try_files /index.html =404;
+    }
+
+    # --------------------------------------------------------------- probes --
+    # Android / Chrome expects 204 with an empty body. This is the "validated"
+    # answer, so Android keeps Wi-Fi as its default network and does not show
+    # the sign-in sheet.
+    location = /generate_204 {
+        access_log off;
+        return 204;
+    }
+    location = /gen_204 {
+        access_log off;
+        return 204;
+    }
+
+    # iOS / Safari expects the literal Apple success page. Same idea: the
+    # network is marked healthy, so Safari uses Wi-Fi for local addresses.
+    location = /hotspot-detect.html {
+        access_log off;
+        default_type text/html;
+        return 200 '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>';
+    }
+    location = /library/test/success.html {
+        access_log off;
+        default_type text/html;
+        return 200 '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>';
+    }
+
+    # Windows NCSI
+    location = /connecttest.txt {
+        access_log off;
+        default_type text/plain;
+        return 200 'Microsoft Connect Test';
+    }
+    location = /ncsi.txt {
+        access_log off;
+        default_type text/plain;
+        return 200 'Microsoft NCSI';
+    }
+    location = /msftconnecttest.txt {
+        access_log off;
+        default_type text/plain;
+        return 200 'Microsoft Connect Test';
+    }
+
+    # Firefox
+    location = /canonical.html {
+        access_log off;
+        default_type text/plain;
+        return 200 'success';
+    }
+    location = /success.txt {
+        access_log off;
+        default_type text/plain;
+        return 200 'success';
+    }
+
+    # Catch-all for a manually mis-typed probe path: send it to the portal.
+    location = /redirect {
+        access_log off;
+        default_type text/html;
+        return 302 @PORTAL_URL@;
+    }
+
+    # ---------------------------------------------------------------- files --
+    # App bundle list for the homepage's background pre-load (written by
+    # scripts/18-warm-cache.py). Changes when Nextcloud/Jellyfin update.
+    location = /prefetch.json {
+        access_log off;
+        add_header Cache-Control "no-cache" always;
+        open_file_cache off;   # the warmer replaces this file in place
+        alias /usr/share/nginx/html/assets/prefetch.json;
+    }
+
+    location /qr/ {
+        access_log off;
+        expires 1h;
+        add_header Cache-Control "public, max-age=3600, stale-while-revalidate=86400" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Robots-Tag           "noindex, nofollow" always;
+        # The dir also holds manifest.webmanifest (QRs + app icons share this one
+        # statically-mounted folder - see scripts/gen-portal-icons.py). nginx's
+        # stock mime.types may not know .webmanifest, so give it a sensible type.
+        default_type application/manifest+json;
+        try_files $uri =404;
+    }
+
+    # Local fonts + poster artwork for the NexVault page. Served from the Pi so
+    # the page still needs zero internet. Files are never edited in place
+    # (rename to bust), so phones may keep them for a week.
+    location /assets/ {
+        access_log off;
+        add_header Cache-Control "public, max-age=604800, immutable" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Robots-Tag           "noindex, nofollow" always;
+        types { font/woff2 woff2; image/webp webp; image/svg+xml svg; }
+        try_files $uri =404;
+    }
+
+    # ------------------------------------------- per-visitor account service --
+    # /api/account creates one unique Nextcloud user per visitor. The service
+    # lives on the same Docker network and is never published to a host port;
+    # only this proxy can reach it. It holds the Nextcloud admin credentials.
+    location /api/ {
+        limit_req zone=ad_api burst=30 nodelay;
+        proxy_pass         http://provisioner:9099/;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout    45s;
+    }
+
+    location = /health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # ------------------------------------------------- apps on their own ports --
+    # The portal is only the front door. Each app keeps its own port and its own
+    # URL - http://annualday.local:8080, :8096, :3001 - because:
+    #
+    #   * Nextcloud has exactly one web root. Serving it at /files/ makes every
+    #     asset URL /files/... and breaks the direct :8080 entry, which is the
+    #     proven fallback when something goes wrong on stage.
+    #   * Jellyfin needs a BaseUrl change to live under /watch/, which again
+    #     invalidates its own port.
+    #
+    # Those ports are published by THIS container (see Part 2), which proxies
+    # them through transparently and injects the "back to Annual Day" badge.
+    # The gateway never rewrites a path and never touches Nextcloud's webroot,
+    # so the direct-port fallback survives intact.
+
+location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # No directory listings, no dotfiles.
+    location ~ /\.        { deny all; }
+    autoindex off;
+}

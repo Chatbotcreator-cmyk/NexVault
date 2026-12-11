@@ -1,0 +1,281 @@
+# ==============================================================================
+#  NexVault - Application Stack
+#
+#  Compose file format 2.x  |  Docker Compose v2
+#
+#  Design notes
+#  ------------
+#  * Ports are published directly (not through CasaOS nginx) on purpose: keeps
+#    the stack portable and avoids reverse-proxy clashes with CasaOS on :80.
+#  * db + redis sit on an INTERNAL bridge network. They have no route to the
+#    LAN and are unreachable from visitor phones.
+#  * Nextcloud needs both networks: `backend` for db/redis, `frontend` for LAN.
+#  * All data lives under ${DATA_ROOT} so a backup is one directory.
+#  * mem_limit set on everything (4 GB host).
+#
+#  Do NOT edit by hand for ports/paths - edit ../config/project.env and re-run
+#  ../scripts/04-deploy.sh, which regenerates .env and this stack.
+# ==============================================================================
+
+name: ${COMPOSE_PROJECT_NAME}
+
+services:
+
+  # ---------------------------------------------------------------- database --
+  db:
+    image: postgres:${POSTGRES_TAG}
+    container_name: ad_db
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: ${NEXTCLOUD_DB_NAME}
+      POSTGRES_USER: ${NEXTCLOUD_DB_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ${DATA_ROOT}/nextcloud/db:/var/lib/postgresql/data
+    networks:
+      - backend
+    mem_limit: ${DB_MEM_LIMIT}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NEXTCLOUD_DB_USER} -d ${NEXTCLOUD_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ------------------------------------------------------------------- cache --
+  redis:
+    image: redis:${REDIS_TAG}
+    container_name: ad_redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    # exec so redis becomes PID 1 and receives SIGTERM correctly
+    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory 192mb --maxmemory-policy allkeys-lru --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - ${DATA_ROOT}/nextcloud/redis:/data
+    networks:
+      - backend
+    mem_limit: ${REDIS_MEM_LIMIT}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # -------------------------------------------------------------- nextcloud --
+  nextcloud:
+    image: nextcloud:${NEXTCLOUD_TAG}-apache
+    container_name: ad_nextcloud
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # No `ports:` here on purpose. The host's 8080 is published by the portal
+    # container, which proxies to nextcloud:80 without a path component, so
+    # Nextcloud still believes its webroot is "/" and every asset URL is
+    # unchanged. See portal/nginx.conf.in "PART 2".
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${NEXTCLOUD_DB_NAME}
+      POSTGRES_USER: ${NEXTCLOUD_DB_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_HOST_PASSWORD: ${REDIS_PASSWORD}
+      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD}
+      # Space-separated. Add the hotspot subnet + this host's IP.
+      TRUSTED_DOMAINS: ${TRUSTED_DOMAINS}
+      # Uncomment ONLY if you terminate TLS in front of Nextcloud:
+      # OVERWRITEPROTOCOL: https
+      # OVERWRITECLIURL: https://${TRUSTED_DOMAINS%% *}/index.php
+    volumes:
+      - ${DATA_ROOT}/nextcloud/html:/var/www/html
+      - ${DATA_ROOT}/nextcloud/config:/var/www/html/config
+      - ${DATA_ROOT}/nextcloud/data:/var/www/html/data
+      - ${DATA_ROOT}/nextcloud/custom_apps:/var/www/html/custom_apps
+      # Enables Zend OPcache, which is compiled into the image but ships
+      # switched off. Without it PHP re-compiles every file on every request.
+      # The "zz-" prefix is deliberate: PHP reads conf.d alphabetically and the
+      # LAST file wins, so this must sort after the image's
+      # opcache-recommended.ini or its opcache.jit=1255 silently overrides ours.
+      # See docker/php/zz-annualday-performance.ini for the measurements.
+      - ./php/zz-annualday-performance.ini:/usr/local/etc/php/conf.d/zz-annualday-performance.ini:ro
+      # Apache worker cap: a crowd queues briefly instead of pushing the Pi into
+      # swap. Static files are served by the gateway's RAM cache, so PHP only
+      # handles real page/API requests. See docker/php/mpm_prefork.conf.
+      - ./php/mpm_prefork.conf:/etc/apache2/mods-available/mpm_prefork.conf:ro
+      # NexVault starter files for every new account (164 KB instead of the
+      # stock 37 MB of Nextcloud manuals/videos/templates). See branding/.
+      - ../branding/skeleton:/opt/nexvault-skeleton:ro
+    networks:
+      - frontend
+      - backend
+    mem_limit: ${NEXTCLOUD_MEM_LIMIT}
+
+  # ------------------------- nextcloud background jobs (cron.php every 5 min) --
+  # Without this, Nextcloud shows the "background job did not run" warning and
+  # e-mail/activity feeds silently stop.
+  nextcloud-cron:
+    image: nextcloud:${NEXTCLOUD_TAG}-apache
+    container_name: ad_nextcloud_cron
+    restart: unless-stopped
+    depends_on:
+      - nextcloud
+    entrypoint: ["/cron.sh"]
+    volumes:
+      - ${DATA_ROOT}/nextcloud/html:/var/www/html
+      - ${DATA_ROOT}/nextcloud/config:/var/www/html/config
+      - ${DATA_ROOT}/nextcloud/data:/var/www/html/data
+    networks:
+      - frontend
+      - backend
+    mem_limit: 256m
+
+  # ------------------------------------------------- per-visitor accounts --
+  # The portal is static HTML, so this tiny service is the only dynamic piece:
+  # it creates one Nextcloud user per visitor (unique short name + unique 4-digit
+  # PIN), seeds a private folder, and best-effort creates the same user in
+  # Jellyfin. Admin credentials stay in this container; the browser never sees
+  # them. See ../provisioner/server.py.
+  provisioner:
+    image: python:3.12-alpine
+    container_name: ad_provisioner
+    restart: unless-stopped
+    command: ["python", "-u", "/app/server.py"]
+    working_dir: /app
+    environment:
+      NEXTCLOUD_URL: http://nextcloud
+      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD}
+      JELLYFIN_URL: http://jellyfin:8096
+      JELLYFIN_ADMIN_USER: ${JELLYFIN_ADMIN_USER}
+      JELLYFIN_ADMIN_PASSWORD: ${JELLYFIN_ADMIN_PASSWORD}
+      DATA_DIR: /data
+      MAX_ACCOUNTS: ${MAX_GUEST_ACCOUNTS:-200}
+      # Keep a small shelf of fully warmed accounts so a visitor's first visit
+      # is an instant hand-out, not a 30-45 s Nextcloud home initialisation.
+      POOL_TARGET: ${GUEST_POOL_TARGET:-10}
+      POOL_REFRESH_SECONDS: ${GUEST_POOL_REFRESH_SECONDS:-20}
+      NEXTCLOUD_PUBLIC_PORT: ${NEXTCLOUD_PORT:-8080}
+      PORTAL_PUBLIC_PORT: ${PORTAL_PORT:-8088}
+      LEASES_PATH: /data/leases/dnsmasq.leases
+      # Read-only view of the demo data volume, only to report free space on
+      # the visitor page footer. No file access is exposed.
+      STORAGE_PATH: /data/disk
+      TZ: ${TZ}
+    volumes:
+      - ../provisioner:/app:ro
+      - ${DATA_ROOT}/guests:/data
+      # dnsmasq's lease table gives the provisioner the phone's MAC, so a
+      # returning device gets its original ID/PIN even after its IP changes.
+      - /var/lib/misc:/data/leases:ro
+      - ${DATA_ROOT}:/data/disk:ro
+    networks:
+      - frontend
+    depends_on:
+      - nextcloud
+      - jellyfin
+    mem_limit: 64m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9099/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # --------------------------------------------------------------- jellyfin --
+  jellyfin:
+    image: jellyfin/jellyfin:${JELLYFIN_TAG}
+    container_name: ad_jellyfin
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    # 8096 = web UI, published by the portal's gateway (see PART 2 of
+    # ../portal/nginx.conf.in). 7359/udp = local discovery beacon, which must
+    # stay bound directly to the container because nginx cannot proxy UDP.
+    ports:
+      - "${BIND_ADDR:-0.0.0.0}:7359:7359/udp"
+    volumes:
+      - ${DATA_ROOT}/jellyfin/config:/config
+      - ${MEDIA_ROOT}:/media:ro          # read-only: Jellyfin never writes media
+    environment:
+      TZ: ${TZ}
+    networks:
+      - frontend
+    mem_limit: ${JELLYFIN_MEM_LIMIT}
+
+  # ------------------------------------------------------------ optional bits --
+  # Enabled with:  docker compose --profile extras up -d
+  # (scripts/04-deploy.sh does this for you)
+  uptime-kuma:
+    image: louislam/uptime-kuma:${KUMA_TAG}
+    container_name: ad_uptime_kuma
+    restart: unless-stopped
+    profiles: ["extras"]
+    # No `ports:` - host 3001 is published by the portal's gateway.
+    volumes:
+      - ${DATA_ROOT}/uptime-kuma/data:/app/data
+    networks:
+      - frontend
+    mem_limit: ${KUMA_MEM_LIMIT}
+
+  # ----------------------------------------------------- visitor portal page --
+  # The page a visitor sees first: a static, self-contained mobile page with QR
+  # codes, plus handlers for the OS captive-portal probe URLs so a phone that
+  # joins the network gets the page shown automatically. See
+  # ../portal/nginx.conf.in for exactly what is achievable here and what is not.
+  portal:
+    image: nginx:${PORTAL_TAG}
+    container_name: ad_portal
+    restart: unless-stopped
+    ports:
+      # Port 80 so the visitor types just "http://annualday.local" with no port.
+      # CasaOS would also want :80 - it is not installed on this box. If you add
+      # CasaOS later, delete the :80 line here and let CasaOS proxy to 8088.
+      - "${BIND_ADDR:-0.0.0.0}:80:80"
+      - "${BIND_ADDR:-0.0.0.0}:${PORTAL_PORT}:80"
+      # --- the app gateway -------------------------------------------------
+      # These three were previously published by nextcloud / jellyfin /
+      # uptime-kuma themselves. Moving them here is what allows nginx to
+      # inject the "back to Annual Day" badge into every app. Same URLs on the
+      # visitor's phone, one extra hop, plus a visible way out of every app.
+      - "${BIND_ADDR:-0.0.0.0}:${NEXTCLOUD_PORT}:8080"
+      - "${BIND_ADDR:-0.0.0.0}:${JELLYFIN_PORT}:8096"
+      - "${BIND_ADDR:-0.0.0.0}:${KUMA_PORT}:3001"
+    volumes:
+      - ../portal/index.html:/usr/share/nginx/html/index.html:ro
+      - ../portal/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../portal/qr:/usr/share/nginx/html/qr:ro
+      - ../portal/assets:/usr/share/nginx/html/assets:ro
+    # RAM cache for the apps' fixed files (see "speed" in portal/nginx.conf.in).
+    # Lost on restart by design; scripts/18-warm-cache.sh refills it at boot.
+    tmpfs:
+      - /var/cache/nginx/nexvault:size=160m,mode=0777
+    networks:
+      - frontend
+    depends_on:
+      - nextcloud
+      - jellyfin
+      - provisioner
+    mem_limit: ${PORTAL_MEM_LIMIT}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health | grep -q ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  # Reachable from visitor phones / the LAN.
+  frontend:
+    driver: bridge
+  # No gateway out: db and redis are invisible to the outside world.
+  backend:
+    driver: bridge
+    internal: true

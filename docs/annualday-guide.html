@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NexVault — Visitor Guide</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  :root {
+    --ink:#101012; --muted:#6a645b; --line:#ded6c8; --paper:#f4f1ea;
+    --accent:#c51a4a; --accent-soft:#f6e3e9; --green:#a5123b; --dark:#101012;
+  }
+  html, body { margin:0; padding:0; background:#cfcabd; }
+  body {
+    font-family:"DejaVu Sans", "Liberation Sans", sans-serif;
+    color:var(--ink); font-size:9.5pt; line-height:1.5;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .page {
+    width:210mm; height:297mm; position:relative; overflow:hidden;
+    background:var(--paper); page-break-after:always; break-after:page;
+    padding:15mm 16mm 13mm 16mm; display:flex; flex-direction:column;
+  }
+  .page:last-child { page-break-after:auto; break-after:auto; }
+  h1,h2,h3,h4 { margin:0; font-weight:normal; }
+  h2 { font-family:"DejaVu Serif", Georgia, serif; font-size:20pt; line-height:1.15; letter-spacing:-.2pt; }
+  h3 { font-size:10.5pt; font-weight:bold; }
+  p { margin:0; }
+  .kicker {
+    font-size:7.6pt; letter-spacing:2.6pt; text-transform:uppercase;
+    color:var(--accent); font-weight:bold; margin-bottom:2.5mm;
+  }
+  .lede { color:var(--muted); font-size:10pt; line-height:1.55; max-width:170mm; }
+  .rule { height:1px; background:var(--line); margin:4mm 0; }
+  .topbar {
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:7pt; letter-spacing:1.8pt; text-transform:uppercase; color:var(--muted);
+    padding-bottom:3mm; border-bottom:1px solid var(--line);
+  }
+  .topbar b { color:var(--ink); letter-spacing:1.6pt; }
+  .footer {
+    margin-top:auto; padding-top:4mm; border-top:1px solid var(--line);
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:7pt; letter-spacing:1.4pt; text-transform:uppercase; color:var(--muted);
+  }
+  .footer .num { font-family:"DejaVu Serif", serif; font-size:9pt; color:var(--accent); letter-spacing:0; }
+
+  /* ---------- cover ---------- */
+  .cover {
+    padding:16mm 17mm 13mm 17mm; color:#f4f1ea;
+    background:
+      radial-gradient(120% 90% at 88% 4%, rgba(197,26,74,.34) 0%, rgba(197,26,74,0) 52%),
+      radial-gradient(90% 70% at 0% 100%, rgba(255,107,143,.14) 0%, rgba(255,107,143,0) 55%),
+      linear-gradient(168deg, #1b1b1e 0%, #101012 55%, #08080a 100%);
+  }
+  .cover:before {
+    content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background-image:linear-gradient(rgba(233,226,210,.045) 1px, transparent 1px),
+                     linear-gradient(90deg, rgba(233,226,210,.045) 1px, transparent 1px);
+    background-size:16mm 16mm;
+  }
+  .brandrow { display:flex; align-items:center; gap:4mm; position:relative; }
+  .mark {
+    width:11mm; height:11mm; border:1px solid rgba(230,180,92,.7); color:#ff6b8f;
+    display:flex; align-items:center; justify-content:center;
+    font-family:"DejaVu Serif", serif; font-size:12pt; letter-spacing:.5pt;
+  }
+  .brandtxt { font-size:7.4pt; letter-spacing:3.4pt; text-transform:uppercase; color:#c9c2b7; }
+  .brandtxt b { display:block; color:#f4f1ea; letter-spacing:4pt; font-size:8.6pt; margin-bottom:.6mm; }
+  .cover-main { position:relative; margin-top:22mm; }
+  .cover .kicker { color:#ff6b8f; margin-bottom:4mm; }
+  .cover h1 {
+    font-family:"DejaVu Serif", Georgia, serif; font-size:43pt; line-height:1.0;
+    letter-spacing:-1.1pt; color:#f4f1ea;
+  }
+  .cover h1 em { font-style:italic; color:#ff6b8f; }
+  .cover .sub {
+    margin-top:6mm; max-width:150mm; font-size:10.4pt; line-height:1.6; color:#c9c2b7;
+  }
+  .diagram {
+    position:relative; margin-top:11mm; border:1px solid rgba(233,226,210,.18);
+    background:rgba(9,20,16,.45); padding:5mm 5mm 3.5mm; border-radius:2mm;
+  }
+  .diagram .cap { font-size:6.8pt; letter-spacing:2.4pt; text-transform:uppercase; color:#a9a197; margin-bottom:1mm; }
+  .stats {
+    position:relative; display:flex; margin-top:10mm; border-top:1px solid rgba(233,226,210,.18);
+    border-bottom:1px solid rgba(233,226,210,.18);
+  }
+  .stat { flex:1; padding:4.6mm 4mm 4.2mm; border-right:1px solid rgba(233,226,210,.14); }
+  .stat:last-child { border-right:0; }
+  .stat b { display:block; font-family:"DejaVu Serif", serif; font-size:18pt; color:#f4f1ea; line-height:1; }
+  .stat span { display:block; margin-top:1.6mm; font-size:6.7pt; letter-spacing:1.5pt; text-transform:uppercase; color:#93a89e; }
+  .cover-foot {
+    position:relative; margin-top:auto; display:flex; justify-content:space-between; align-items:flex-end;
+    font-size:7pt; letter-spacing:1.8pt; text-transform:uppercase; color:#a9a197;
+  }
+  .cover-foot b { color:#ff6b8f; font-weight:normal; }
+
+  /* ---------- shared blocks ---------- */
+  .section-head { margin-bottom:5mm; }
+  .section-head h2 { margin-top:1mm; }
+  .section-head .lede { margin-top:3mm; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:4mm; }
+  .card {
+    border:1px solid var(--line); background:#fbf8f1; border-radius:2mm;
+    padding:4.2mm 4.4mm; position:relative; overflow:hidden;
+  }
+  .card:before { content:""; position:absolute; left:0; top:0; bottom:0; width:2.2pt; background:var(--accent); }
+  .card h3 { margin-bottom:1.4mm; }
+  .card p { color:var(--muted); font-size:8.8pt; line-height:1.45; }
+  .card .url { display:inline-block; margin-top:2.2mm; font-family:"DejaVu Sans Mono", monospace; font-size:7.8pt; color:var(--green); }
+  .service-no { font-family:"DejaVu Serif", serif; font-size:8pt; color:var(--accent); letter-spacing:1pt; text-transform:uppercase; margin-bottom:1.2mm; }
+
+  .bullets { margin:0; padding:0; list-style:none; }
+  .bullets li { position:relative; padding-left:6mm; margin-bottom:3.2mm; font-size:9pt; line-height:1.5; color:#33423c; }
+  .bullets li:before {
+    content:""; position:absolute; left:0; top:1.6mm; width:2.4mm; height:2.4mm;
+    background:var(--accent); border-radius:50%;
+  }
+  .bullets b { color:var(--ink); }
+
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; vertical-align:top; padding:2.1mm 3mm; border-bottom:1px solid var(--line); font-size:8.8pt; }
+  th { font-size:6.9pt; letter-spacing:1.6pt; text-transform:uppercase; color:var(--muted); font-weight:normal; }
+  td:first-child { font-weight:bold; width:33%; color:var(--ink); }
+  td code, .mono { font-family:"DejaVu Sans Mono", monospace; font-size:8.1pt; }
+  .table-plain td:first-child { font-weight:normal; }
+
+  .callout {
+    background:var(--accent-soft); border-left:3pt solid var(--accent);
+    padding:3.6mm 4.4mm; border-radius:0 1.5mm 1.5mm 0; font-size:8.8pt; line-height:1.5;
+  }
+  .callout b { color:#8a5a12; }
+  .callout.dark {
+    background:linear-gradient(150deg,#14251f,#0e1a16); color:#dfe8e2; border-left-color:#ff6b8f;
+  }
+  .callout.dark b { color:#ff6b8f; }
+
+  /* ---------- steps ---------- */
+  .steps { margin-top:1mm; }
+  .step { display:flex; gap:4mm; padding:3.2mm 0; border-bottom:1px solid var(--line); }
+  .step:last-child { border-bottom:0; }
+  .step .n {
+    flex:0 0 8mm; height:8mm; border:1px solid var(--accent); color:var(--accent);
+    border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-family:"DejaVu Serif", serif; font-size:10pt;
+  }
+  .step h3 { margin-bottom:.8mm; }
+  .step p { color:var(--muted); font-size:8.9pt; line-height:1.45; }
+
+  .creds {
+    display:grid; grid-template-columns:1fr 1fr; gap:0;
+    background:#13221d; color:#f4f1ea; border-radius:2mm; overflow:hidden; margin-top:4.5mm;
+  }
+  .creds > div { padding:3.4mm 4mm; border-right:1px solid rgba(233,226,210,.14); }
+  .creds > div:nth-child(2) { border-right:0; }
+  .creds .wide { grid-column:1 / -1; border-top:1px solid rgba(233,226,210,.14); border-right:0; }
+  .creds span { display:block; font-size:6.4pt; letter-spacing:1.7pt; text-transform:uppercase; color:#93a89e; margin-bottom:1.4mm; }
+  .creds b { font-family:"DejaVu Sans Mono", monospace; font-size:9.6pt; font-weight:normal; color:#ff6b8f; }
+  .creds .wide b { font-size:8.4pt; letter-spacing:.1pt; }
+  .creds small { display:block; margin-top:1mm; font-size:6.6pt; color:#a9a197; font-family:"DejaVu Sans", sans-serif; letter-spacing:.2pt; }
+
+  .cmdlist { margin-top:1mm; }
+  .cmdlist > div { padding:1.5mm 0; border-bottom:1px solid var(--line); }
+  .cmdlist > div:last-child { border-bottom:0; }
+  .cmdlist code { display:block; font-size:7.2pt; color:var(--green); white-space:nowrap; }
+  .cmdlist span { display:block; font-size:7.6pt; color:var(--muted); margin-top:.3mm; }
+
+  /* ---------- timeline ---------- */
+  .timeline { display:flex; margin:2mm 0 1mm; }
+  .tl { flex:1; position:relative; padding:0 3mm 0 0; }
+  .tl .bar { height:2px; background:var(--line); position:relative; margin-bottom:3mm; }
+  .tl .bar i { position:absolute; left:0; top:-2.2mm; width:4.4mm; height:4.4mm; border-radius:50%; background:var(--paper); border:1.4pt solid var(--accent); }
+  .tl:last-child .bar { background:linear-gradient(90deg,var(--line),transparent); }
+  .tl .t { font-family:"DejaVu Serif", serif; font-size:13pt; color:var(--accent); line-height:1; }
+  .tl h4 { font-size:8.6pt; margin-top:1.4mm; }
+  .tl p { font-size:7.8pt; color:var(--muted); line-height:1.4; margin-top:.8mm; }
+
+  .cmd { font-family:"DejaVu Sans Mono", monospace; font-size:7.7pt; background:#f0ebdd; border:1px solid var(--line); padding:2.8mm 3.4mm; border-radius:1.5mm; }
+  .cmd b { color:var(--green); }
+  .hint { font-size:7.6pt; color:var(--muted); margin-top:1.6mm; }
+
+  .two-col { display:grid; grid-template-columns:1.05fr .95fr; gap:6mm; }
+  .panel { border:1px solid var(--line); background:#fbf8f1; border-radius:2mm; padding:4mm 4.4mm; }
+  .panel h3 { margin-bottom:2mm; }
+  .panel p, .panel li { font-size:8.6pt; color:#3c4a44; line-height:1.5; }
+  .panel ul { margin:0; padding-left:4.4mm; }
+  .panel li { margin-bottom:1.6mm; }
+
+  .closing {
+    margin-top:auto; display:flex; justify-content:space-between; align-items:center;
+    background:linear-gradient(120deg,#14251f,#0e1a16); color:#dfe8e2;
+    padding:5mm 5.4mm; border-radius:2mm; position:relative; overflow:hidden;
+  }
+  .closing:after { content:""; position:absolute; right:-12mm; top:-16mm; width:52mm; height:52mm; border-radius:50%; background:rgba(230,180,92,.14); }
+  .closing p { font-family:"DejaVu Serif", serif; font-size:12pt; line-height:1.3; }
+  .closing span { font-size:6.6pt; letter-spacing:2pt; text-transform:uppercase; color:#93a89e; }
+  .dotgrid { display:flex; gap:1.6mm; margin-top:2mm; }
+  .dotgrid i { width:2mm; height:2mm; background:#ff6b8f; border-radius:50%; opacity:.85; }
+</style>
+</head>
+<body>
+
+<!-- ============ PAGE 1 — COVER ============ -->
+<div class="page cover">
+  <div class="brandrow">
+    <div class="mark">NX</div>
+    <div class="brandtxt"><b>NexVault</b>Annual Day 2026 · Raspberry Pi 5</div>
+  </div>
+
+  <div class="cover-main">
+    <div class="kicker">Your cloud. Your control. · 2026</div>
+    <h1>NexVault<br><em>Your cloud.</em></h1>
+    <p class="sub">A private cloud that fits in a lunchbox. Films, files, photos and live status — served from the Pi's own Wi-Fi, with no router, no subscription and no internet connection.</p>
+
+    <div class="diagram">
+      <div class="cap">How it fits together</div>
+      <svg viewBox="0 0 720 210" width="100%" role="img" aria-label="Visitor phone connects over AnnualDay-Cloud Wi-Fi to the Raspberry Pi, which serves four local services">
+        <defs>
+          <marker id="ar" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 Z" fill="#6a645b"/>
+          </marker>
+        </defs>
+        <!-- phone -->
+        <rect x="14" y="52" width="78" height="132" rx="9" fill="#1a1a1d" stroke="#3a3733"/>
+        <rect x="22" y="62" width="62" height="108" rx="3" fill="#101012" stroke="#2a2724"/>
+        <circle cx="53" cy="177" r="2.4" fill="#3a3733"/>
+        <text x="53" y="26" text-anchor="middle" fill="#cfe0d8" font-family="DejaVu Sans" font-size="10.5" letter-spacing="1.4">VISITOR</text>
+        <text x="53" y="40" text-anchor="middle" fill="#a9a197" font-family="DejaVu Sans" font-size="7.4">phone or laptop</text>
+
+        <!-- wifi link -->
+        <line x1="100" y1="118" x2="228" y2="118" stroke="#6a645b" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+        <text x="164" y="108" text-anchor="middle" fill="#ff6b8f" font-family="DejaVu Sans" font-size="8.4" letter-spacing=".6">AnnualDay-Cloud</text>
+        <text x="164" y="132" text-anchor="middle" fill="#a9a197" font-family="DejaVu Sans" font-size="7.2">WPA2 · local only</text>
+
+        <!-- pi -->
+        <rect x="236" y="58" width="152" height="120" rx="7" fill="#1a1a1d" stroke="#3a3733"/>
+        <rect x="248" y="70" width="128" height="62" rx="3" fill="#101012" stroke="#2a2724"/>
+        <text x="312" y="88" text-anchor="middle" fill="#ff6b8f" font-family="DejaVu Serif" font-size="11.5">Raspberry Pi 5</text>
+        <text x="312" y="103" text-anchor="middle" fill="#c9c2b7" font-family="DejaVu Sans" font-size="7.6">192.168.42.1</text>
+        <text x="312" y="116" text-anchor="middle" fill="#a9a197" font-family="DejaVu Sans" font-size="6.8">Wi-Fi AP · DHCP · Docker</text>
+        <text x="312" y="148" text-anchor="middle" fill="#a9a197" font-family="DejaVu Sans" font-size="6.8">no router · no NAT · no cloud</text>
+        <circle cx="252" cy="164" r="2.2" fill="#ff6b8f"/><text x="259" y="167" fill="#a9a197" font-family="DejaVu Sans" font-size="6.6">everything local</text>
+
+        <!-- services -->
+        <line x1="394" y1="118" x2="440" y2="118" stroke="#6a645b" marker-end="url(#ar)"/>
+        <g font-family="DejaVu Sans">
+          <rect x="450" y="30" width="122" height="38" rx="4" fill="#1a1a1d" stroke="#3a3733"/>
+          <text x="462" y="46" fill="#f4f1ea" font-size="8.2">Portal</text>
+          <text x="462" y="58" fill="#a9a197" font-size="6.6">the front door</text>
+
+          <rect x="584" y="30" width="122" height="38" rx="4" fill="#1a1a1d" stroke="#3a3733"/>
+          <text x="596" y="46" fill="#f4f1ea" font-size="8.2">Nextcloud</text>
+          <text x="596" y="58" fill="#a9a197" font-size="6.6">files &amp; photos</text>
+
+          <rect x="450" y="84" width="122" height="38" rx="4" fill="#1a1a1d" stroke="#3a3733"/>
+          <text x="462" y="100" fill="#f4f1ea" font-size="8.2">Jellyfin</text>
+          <text x="462" y="112" fill="#a9a197" font-size="6.6">films &amp; music</text>
+
+          <rect x="584" y="84" width="122" height="38" rx="4" fill="#1a1a1d" stroke="#3a3733"/>
+          <text x="596" y="100" fill="#f4f1ea" font-size="8.2">Uptime Kuma</text>
+          <text x="596" y="112" fill="#a9a197" font-size="6.6">live status</text>
+
+          <rect x="450" y="138" width="256" height="30" rx="4" fill="#101012" stroke="#2a2724" stroke-dasharray="3 3"/>
+          <text x="578" y="151" text-anchor="middle" fill="#a9a197" font-size="6.8">192.168.42.1 — the address visitors type</text>
+          <text x="578" y="162" text-anchor="middle" fill="#ff6b8f" font-size="6.8">name: annualday.local</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b>1</b><span>network</span></div>
+      <div class="stat"><b>4</b><span>services</span></div>
+      <div class="stat"><b>23</b><span>videos</span></div>
+      <div class="stat"><b>33</b><span>tracks</span></div>
+      <div class="stat"><b>0</b><span>internet needed</span></div>
+    </div>
+  </div>
+
+  <div class="cover-foot">
+    <span>Raspberry Pi 5 · Debian 13 · Docker</span>
+    <span><b>2026</b> · 192.168.42.1</span>
+  </div>
+</div>
+
+<!-- ============ PAGE 2 — WHAT IT IS ============ -->
+<div class="page">
+  <div class="topbar"><span><b>NexVault</b></span><span>The idea · 01</span></div>
+
+  <div class="section-head" style="margin-top:7mm">
+    <div class="kicker">01 · The idea</div>
+    <h2>One box. Four services.<br>No internet.</h2>
+    <p class="lede">The Raspberry Pi is a self-contained web server. It broadcasts its own Wi-Fi, hands out addresses, and serves everything from local storage. A venue router is optional; the internet is not required.</p>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="service-no">Service 01</div>
+      <h3>Visitor portal</h3>
+      <p>The front door: one page with every link, the Wi-Fi details and QR codes for phones. It prints the IP address it is reachable at, plus a live storage line.</p>
+      <span class="url">http://192.168.42.1</span>
+    </div>
+    <div class="card">
+      <div class="service-no">Service 02</div>
+      <h3>Nextcloud</h3>
+      <p>A private space for every visitor, created on demand with a unique name and 4-digit PIN. Uploads stay inside the Pi's storage; no two visitors share a folder.</p>
+      <span class="url">/nextcloud/ · port 8080</span>
+    </div>
+    <div class="card">
+      <div class="service-no">Service 03</div>
+      <h3>Jellyfin</h3>
+      <p>Films, a four-episode series and music, streamed over the local network. The library is made of public-domain and Creative Commons titles.</p>
+      <span class="url">/jellyfin/ · port 8096</span>
+    </div>
+    <div class="card">
+      <div class="service-no">Service 04</div>
+      <h3>Uptime Kuma</h3>
+      <p>A public status board. It shows at a glance that the portal, the file server and the media server are alive — useful during a live demo.</p>
+      <span class="url">/status/annualday · port 3001</span>
+    </div>
+  </div>
+
+  <div style="margin-top:6mm" class="two-col">
+    <div>
+      <h3 style="margin-bottom:2.5mm">Why it works anywhere</h3>
+      <ul class="bullets">
+        <li><b>Its own network.</b> The Wi-Fi radio runs as an access point on 2.4 GHz, channel 6. No venue router, no password to hunt down.</li>
+        <li><b>Closed on purpose.</b> The Pi hands out addresses but never forwards traffic. Phones show “connected, no internet” — that is the design, not a fault.</li>
+        <li><b>Survives a power cut.</b> The access point, DHCP and the containers are all enabled at boot, so plugging the Pi in rebuilds the demo.</li>
+        <li><b>Legal library only.</b> Public-domain classics, Creative Commons films and royalty-free music. No pirated media.</li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="margin-bottom:2.5mm">At a glance</h3>
+      <table class="table-plain">
+        <tr><td>Network</td><td><b>AnnualDay-Cloud</b></td></tr>
+        <tr><td>Wi-Fi password</td><td><code>20262026</code></td></tr>
+        <tr><td>Portal (all phones)</td><td><code>192.168.42.1</code></td></tr>
+        <tr><td>Name (Android/laptop)</td><td><code>annualday.local</code></td></tr>
+        <tr><td>Wired admin</td><td><code>192.168.110.39</code></td></tr>
+        <tr><td>Contents</td><td>23 videos · 33 tracks · photos</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="footer"><span>Visitor guide &amp; operator handbook</span><span class="num">02 / 05</span></div>
+</div>
+
+<!-- ============ PAGE 3 — VISITOR WALKTHROUGH ============ -->
+<div class="page">
+  <div class="topbar"><span><b>NexVault</b></span><span>Using it · 02</span></div>
+
+  <div class="section-head" style="margin-top:7mm">
+    <div class="kicker">02 · Visitor walkthrough</div>
+    <h2>Five steps from pocket<br>to film.</h2>
+    <p class="lede">This is the whole visitor journey. It works the same on Android, iPhone, a laptop or a tablet — no app install, no shared password, no internet.</p>
+  </div>
+
+  <div class="steps">
+    <div class="step">
+      <div class="n">1</div>
+      <div>
+        <h3>Join the network</h3>
+        <p>Open Settings → Wi-Fi, choose <b>AnnualDay-Cloud</b> and enter the Wi-Fi password <b>20262026</b>. Or scan the join QR on the printed sign / portal.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="n">2</div>
+      <div>
+        <h3>Ignore the “no internet” warning</h3>
+        <p>Android and iOS will say the network has no internet. Tap <b>Stay connected</b> / <b>Use as is</b>. The Pi is deliberately closed; everything the demo needs is already on it.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="n">3</div>
+      <div>
+        <h3>Open the portal</h3>
+        <p>Type <b>http://192.168.42.1</b> in the browser — the IP works on Android, iPhone, iPad and laptops. <code>annualday.local</code> also works on Android and laptops; iOS does not look up <code>.local</code> names.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="n">4</div>
+      <div>
+        <h3>Get your account</h3>
+        <p>The portal prepares a private account as soon as it opens. Tap <b>Get my account</b> to reveal a unique visitor name and 4-digit PIN — write them down. <b>Open my files</b> signs you in automatically; the Nextcloud tile asks for the ID and PIN. Nobody else can open your folder.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="n">5</div>
+      <div>
+        <h3>Pick something</h3>
+        <p><b>Files</b> for photos and documents, <b>Films</b> for the library, <b>Status</b> for the live health board. Every QR code on the portal opens one of them directly.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="creds">
+    <div><span>Wi-Fi password</span><b>20262026</b><small>network: AnnualDay-Cloud</small></div>
+    <div><span>Visitor login</span><b>Get my account</b><small>unique name + 4-digit PIN</small></div>
+    <div class="wide"><span>Nothing is shared</span><b>Every visitor gets a different username, PIN and private folder.</b></div>
+  </div>
+
+  <div class="callout" style="margin-top:5mm">
+    <b>What visitors will not get.</b> YouTube, WhatsApp, Instagram or web search — there is no internet route on this network. That is intentional: the showcase is the local library, and it keeps the demo reliable even when the venue Wi-Fi fails. For smooth video, keep it to one or two simultaneous viewers and stay within a few metres of the Pi.
+  </div>
+
+  <div class="footer"><span>AnnualDay-Cloud · 20262026</span><span class="num">03 / 05</span></div>
+</div>
+
+<!-- ============ PAGE 4 — OPERATIONS ============ -->
+<div class="page">
+  <div class="topbar"><span><b>NexVault</b></span><span>Running it · 03</span></div>
+
+  <div class="section-head" style="margin-top:7mm">
+    <div class="kicker">03 · Operations</div>
+    <h2>Power on. Wait a minute.<br>Done.</h2>
+    <p class="lede">There is no login and no start button. Plug in the USB-C power supply and the box rebuilds the entire demo by itself — after a power cut, an accidental unplug, or a normal shutdown.</p>
+  </div>
+
+  <div class="timeline">
+    <div class="tl"><div class="bar"><i></i></div><div class="t">0 s</div><h4>Power</h4><p>Pi boots Debian from the SD card.</p></div>
+    <div class="tl"><div class="bar"><i></i></div><div class="t">~5 s</div><h4>Wi-Fi appears</h4><p>AnnualDay-Cloud broadcasts at 192.168.42.1; DHCP starts.</p></div>
+    <div class="tl"><div class="bar"><i></i></div><div class="t">~20 s</div><h4>Portal is up</h4><p>nginx serves the landing page and QR codes.</p></div>
+    <div class="tl"><div class="bar"><i></i></div><div class="t">~60 s</div><h4>Apps ready</h4><p>Nextcloud, Jellyfin and Kuma pass their checks.</p></div>
+  </div>
+
+  <div style="margin-top:3mm">
+    <div class="cmd"><b>$</b> bash scripts/05-healthcheck.sh &nbsp;→&nbsp; <b>READY FOR DEMO</b> (0 warnings)</div>
+    <p class="hint">Run this two minutes before visitors arrive. It checks the AP, DHCP, the four services, the portal and the SD card, then prints a one-line verdict.</p>
+  </div>
+
+  <div class="two-col" style="margin-top:4.5mm">
+    <div>
+      <h3 style="margin-bottom:1.5mm">Everyday commands</h3>
+      <div class="cmdlist">
+        <div><code>bash scripts/03-wifi-hotspot.sh --status</code><span>Show AP, IP and services</span></div>
+        <div><code>bash scripts/03-wifi-hotspot.sh --ap</code><span>Bring the AP back up</span></div>
+        <div><code>sudo systemctl restart annualday-cloud</code><span>Restart all containers</span></div>
+        <div><code>bash scripts/09-portal.sh --render</code><span>Re-render page and QR codes</span></div>
+        <div><code>bash scripts/09-portal.sh --prepare</code><span>Fix a Nextcloud domain error</span></div>
+        <div><code>sudo poweroff</code><span>Safe shutdown</span></div>
+      </div>
+      <p class="hint">Everything is idempotent: re-running a command is the repair.</p>
+    </div>
+    <div>
+      <h3 style="margin-bottom:2mm">The admin side (wired)</h3>
+      <div class="panel">
+        <p>Connect a laptop to the same wired LAN and use the Pi's eth0 address. Admin passwords live in <code>config/secrets.env</code> — never on the visitor page.</p>
+        <table class="table-plain" style="margin-top:2mm">
+          <tr><td>Portal</td><td><code>192.168.110.39</code></td></tr>
+          <tr><td>Nextcloud</td><td><code>192.168.110.39:8080</code></td></tr>
+          <tr><td>Jellyfin</td><td><code>192.168.110.39:8096</code></td></tr>
+          <tr><td>Uptime Kuma</td><td><code>192.168.110.39:3001</code></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout dark" style="margin-top:4.5mm">
+    <b>The one rule.</b> The Pi's Wi-Fi radio is the visitors' access point — never join the venue Wi-Fi with it. The wired <code>eth0</code> link is the admin connection and the only route to the internet. Keeping those two roles apart is what makes the demo stable.
+  </div>
+
+  <div class="footer"><span>Auto-start · systemd + Docker</span><span class="num">04 / 05</span></div>
+</div>
+
+<!-- ============ PAGE 5 — TROUBLESHOOTING ============ -->
+<div class="page">
+  <div class="topbar"><span><b>NexVault</b></span><span>If something is off · 04</span></div>
+
+  <div class="section-head" style="margin-top:7mm">
+    <div class="kicker">04 · If something is off</div>
+    <h2>Fast fixes, then<br>handover.</h2>
+    <p class="lede">Most problems during a demo are one of these six. Each fix is safe to run while visitors are waiting; none of them deletes media or uploads.</p>
+  </div>
+
+  <table>
+    <thead><tr><th>Symptom</th><th>Do this</th></tr></thead>
+    <tbody>
+      <tr><td>AnnualDay-Cloud is missing</td><td>Run <code>bash scripts/03-wifi-hotspot.sh --status</code>, then <code>--ap</code>. Give the radio 30 seconds to reappear.</td></tr>
+      <tr><td>Phone says “no internet”</td><td>Nothing. Tap <b>Stay connected</b>; if a <b>Sign in to network</b> sheet appears, that is our portal. The network is intentionally closed.</td></tr>
+      <tr><td>Site only works with mobile data on, or the name will not open</td><td>Use <code>http://192.168.42.1</code> (no port) — that is the address printed on the portal. If it still fails, turn <b>Private DNS</b> (Android) / <b>Secure DNS</b> off and stay on AnnualDay-Cloud. The portal QR encodes the IP.</td></tr>
+      <tr><td>Nextcloud: “untrusted domain”</td><td><code>bash scripts/09-portal.sh --prepare</code> re-registers the live visitor IP, then reload the page.</td></tr>
+      <tr><td>502 right after power-on</td><td>Wait 60 seconds — Nextcloud is still starting. If it persists: <code>sudo systemctl restart annualday-cloud</code>.</td></tr>
+      <tr><td>Video stutters</td><td>Keep to 1–2 viewers and stay close to the Pi. 2.4 GHz channel 6 trades speed for wall penetration.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="two-col" style="margin-top:6mm">
+    <div class="panel">
+      <h3>Care in the hall</h3>
+      <ul>
+        <li>Keep the vents clear — the Pi 5 is passively cooled and sits around 55–70 °C.</li>
+        <li>A thermal guard throttles at 85 °C; if the fan starts, give it air, not a box.</li>
+        <li>Shut down with <code>sudo poweroff</code> before unplugging, especially during an upload.</li>
+        <li>Photos and uploads live on the Pi: copy them off before wiping the card.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Full manual</h3>
+      <ul>
+        <li><b>vault/06</b> — Runbook &amp; troubleshooting</li>
+        <li><b>vault/07</b> — Visitor portal, IP and name</li>
+        <li><b>vault/02</b> — Installation, step by step</li>
+        <li><b>vault/03</b> — Security and encryption choices</li>
+      </ul>
+      <p style="margin-top:2mm">The PDFs, QR codes and page all live under <code>/home/makerspace/annualday-cloud</code>.</p>
+    </div>
+  </div>
+
+  <div class="closing" style="margin-top:6mm">
+    <div>
+      <p>Every script is idempotent:<br>re-running it is the repair.</p>
+      <span>NexVault · Annual Day 2026</span>
+      <div class="dotgrid"><i></i><i></i><i></i></div>
+    </div>
+    <div style="text-align:right">
+      <span>Visitor portal</span><br>
+      <b style="font-family:'DejaVu Serif',serif; font-size:13pt; color:#ff6b8f">192.168.42.1</b>
+    </div>
+  </div>
+
+  <div class="footer"><span>End of guide · keep this with the Pi</span><span class="num">05 / 05</span></div>
+</div>
+
+</body>
+</html>

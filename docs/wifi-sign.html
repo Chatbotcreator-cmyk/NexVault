@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NexVault — Join the Wi-Fi</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  :root { --ink:#101012; --paper:#f4f1ea; --green:#a5123b; --muted:#6a645b; --accent:#c51a4a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--paper); color:var(--ink);
+    font-family:"DejaVu Sans", sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .page { width:210mm; height:297mm; padding:20mm 18mm 16mm; display:flex; flex-direction:column;
+    background:var(--paper); }
+  .top { display:flex; justify-content:space-between; align-items:center;
+    border-bottom:1pt solid #d8cfbb; padding-bottom:4mm; font-size:8pt;
+    letter-spacing:1.6pt; text-transform:uppercase; color:var(--muted); }
+  .top b { color:var(--green); font-weight:bold; }
+  .hero { margin-top:12mm; text-align:center; }
+  .kicker { font-size:9pt; letter-spacing:2.6pt; text-transform:uppercase; color:var(--accent); }
+  h1 { margin:3mm 0 2mm; font-size:38pt; line-height:1.03; letter-spacing:-0.6pt; }
+  .sub { margin:0 auto; max-width:140mm; font-size:13pt; line-height:1.45; color:var(--muted); }
+  .ssid { display:inline-block; margin-top:7mm; padding:3.2mm 9mm; border:1.6pt solid var(--ink);
+    border-radius:2mm; font-family:"DejaVu Sans Mono", monospace; font-size:22pt; letter-spacing:.4pt; }
+  .qrwrap { margin:9mm auto 0; padding:6mm; background:#fff; border-radius:3mm;
+    box-shadow:0 0 0 1pt #d8cfbb; width:118mm; }
+  .qrwrap img { display:block; width:106mm; height:106mm; }
+  .scan { margin-top:5mm; font-size:12pt; color:var(--ink); }
+  .scan b { color:var(--green); }
+  .how { margin-top:8mm; display:grid; grid-template-columns:1fr 1fr; gap:5mm; }
+  .card { background:#e9e2d2; border-radius:2mm; padding:5mm 6mm; }
+  .card span { display:block; font-size:7.4pt; letter-spacing:1.7pt; text-transform:uppercase; color:var(--muted); }
+  .card b { display:block; margin-top:2mm; font-size:13pt; line-height:1.35; font-weight:normal; }
+  .card code { font-family:"DejaVu Sans Mono", monospace; font-size:15pt; color:var(--accent); }
+  .foot { margin-top:auto; border-top:1pt solid #d8cfbb; padding-top:4mm; display:flex;
+    justify-content:space-between; font-size:8.4pt; color:var(--muted); }
+  .foot b { color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top"><span><b>NexVault</b> · Your cloud. Your control.</span><span>Visitor Wi-Fi</span></div>
+
+  <div class="hero">
+    <div class="kicker">Scan to join</div>
+    <h1>Join the NexVault Wi-Fi</h1>
+    <p class="sub">Point your phone camera at the code. No app, no internet connection, no account to arrange in advance.</p>
+    <div class="ssid">AnnualDay-Cloud</div>
+
+    <div class="qrwrap">
+      <img src="../portal/qr/wifi.png" alt="QR code that joins the AnnualDay-Cloud Wi-Fi network">
+    </div>
+    <p class="scan"><b>Camera → scan → Join.</b> If the code will not scan, choose <b>AnnualDay-Cloud</b> in Wi-Fi settings.</p>
+
+    <div class="how">
+      <div class="card"><span>Wi-Fi password</span><b><code>20262026</code></b></div>
+      <div class="card"><span>Then</span><b>Open <code>192.168.42.1</code><br>and tap <span style="color:var(--accent)">Get my account</span></b></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span><b>No internet needed.</b> Everything you see runs on this little computer.</span>
+    <span>Files · Films · Status</span>
+  </div>
+</div>
+</body>
+</html>
